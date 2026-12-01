@@ -8,6 +8,7 @@ use App\Models\AttendanceRecord;
 use App\Models\ClassSchedule;
 use App\Models\Enrollment;
 use App\Models\LeaveRequest;
+use App\Models\MakeUpClassRequest;
 use App\Models\LeaveRequestAttachment;
 use App\Models\Permission;
 use App\Models\Position;
@@ -440,6 +441,59 @@ class LeaveRequestTest extends TestCase
         $this->assertAbsenceLimit($this->askForLeave($enrollment));
         // No class on Tuesday: nothing more would be missed.
         $this->askForLeave($enrollment, date: Carbon::now()->next(Carbon::TUESDAY)->toDateString())->assertCreated();
+    }
+
+    private function makeUp(Enrollment $enrollment, string $to, string $status = MakeUpClassRequest::STATUS_APPROVED): void
+    {
+        MakeUpClassRequest::factory()->create([
+            'student_id' => $enrollment->student_id,
+            'enrollment_id' => $enrollment->id,
+            'from_date' => '2026-01-05',
+            'to_date' => '2026-01-05',
+            'from_time' => '08:00',
+            'to_time' => $to,
+            'status' => $status,
+        ]);
+    }
+
+    public function test_approved_make_up_hours_are_taken_off_the_missed_hours(): void
+    {
+        // 6 hours missed. Only an approved make-up class (the student came) in this course counts.
+        [$student, $enrollment] = $this->studentWhoMissed(0);
+        foreach ([MakeUpClassRequest::STATUS_PENDING, MakeUpClassRequest::STATUS_APPROVED_TO_STUDY, MakeUpClassRequest::STATUS_REJECTED] as $status) {
+            $this->makeUp($enrollment, '10:00', $status);
+        }
+        $this->makeUp(Enrollment::factory()->forStudent($student)->create(), '10:00');
+        $this->assertAbsenceLimit($this->askForLeave($enrollment));
+
+        // 6 - 2 made up + 2 asked = 6: allowed. 2 more = 8: refused.
+        $this->makeUp($enrollment, '10:00');
+        $this->askForLeave($enrollment)->assertCreated();
+        $this->assertAbsenceLimit($this->askForLeave($enrollment, 1));
+    }
+
+    public function test_late_minutes_minus_make_up_minutes_may_come_to_exactly_six_hours(): void
+    {
+        // 6 h absent and permission + 1 h 20 late - 1 h 19 made up = 6 h 01: refused.
+        [, $enrollment] = $this->studentWhoMissed(80);
+        $tuesday = Carbon::now()->next(Carbon::TUESDAY)->toDateString(); // no class: nothing more is missed
+        $this->makeUp($enrollment, '09:19');
+        $this->assertAbsenceLimit($this->askForLeave($enrollment, date: $tuesday));
+
+        // 1 h 20 made up: exactly 6, allowed.
+        MakeUpClassRequest::query()->where('enrollment_id', $enrollment->id)->update(['to_time' => '09:20']);
+        $this->askForLeave($enrollment, date: $tuesday)->assertCreated();
+    }
+
+    public function test_more_make_up_hours_than_missed_hours_are_not_saved_up(): void
+    {
+        // Nothing missed and 4 hours made up: four 2-hour class days (8) are still too many.
+        [, $enrollment] = $this->studentWhoMissed(0, []);
+        $this->makeUp($enrollment, '12:00');
+        foreach ([0, 1, 2] as $week) {
+            $this->askForLeave($enrollment, $week)->assertCreated();
+        }
+        $this->assertAbsenceLimit($this->askForLeave($enrollment, 3));
     }
 
     public function test_a_day_already_marked_absent_is_not_counted_twice(): void

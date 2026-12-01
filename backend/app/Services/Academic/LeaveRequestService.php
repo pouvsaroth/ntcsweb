@@ -44,6 +44,7 @@ final class LeaveRequestService
         private readonly NotificationService $notifications,
         private readonly ApprovalFlow $flow,
         private readonly LeaveBalanceService $balances,
+        private readonly MakeUpClassRequestService $makeUpClasses,
     ) {}
 
     /**
@@ -529,7 +530,7 @@ final class LeaveRequestService
         return $starts === [] ? null : min($starts);
     }
 
-    /** Missed hours (absent + permission + late) a student may reach; a request that would go above it is refused. */
+    /** Missed hours (absent + permission + late - made up) a student may reach; a request that would go above it is refused. */
     public const STUDENT_ABSENCE_LIMIT_HOURS = 6;
 
     /** The longest a student may ask permission for in one request, in days (from and to counted). */
@@ -553,11 +554,12 @@ final class LeaveRequestService
 
     /**
      * Refuse a student's request when the course they picked would go above
-     * STUDENT_ABSENCE_LIMIT_HOURS missed: what is already missed — absent +
-     * permission sessions plus late minutes, the same total as the home
-     * screen's "absent hours" card (MyAttendanceController::hoursSummary()) —
-     * plus the class hours this request and their other waiting requests
-     * would excuse. E.g. 4 hours missed + a 3-hour request = 7: refused.
+     * STUDENT_ABSENCE_LIMIT_HOURS missed: what is still missed — absent +
+     * permission sessions plus late minutes, minus approved make-up hours
+     * (never below 0), like the home screen's "remaining hours" card
+     * (MyAttendanceController::hoursSummary()) — plus the class hours this
+     * request and their other waiting requests would excuse. E.g. 6 hours
+     * missed - 2 made up + a 3-hour request = 7: refused.
      */
     private function guardAbsenceLimit(Student $student, mixed $enrollmentId, string $from, string $to): void
     {
@@ -573,9 +575,12 @@ final class LeaveRequestService
         }
 
         $missed = $row['permission_hours'] + $row['absent_hours'] + $row['late_minutes'] / 60;
+        // Not the summary's rounded make_up_hours: 80 minutes as 1.3 hours would refuse exactly 6.
+        $madeUp = $this->makeUpClasses->approvedHoursByEnrollment([(int) $enrollmentId])[(int) $enrollmentId] ?? 0;
+        $remaining = max($missed - $madeUp, 0);
         $asked = $this->requestedMinutes($student, (int) $enrollmentId, $from, $to) / 60;
 
-        if ($missed + $asked > self::STUDENT_ABSENCE_LIMIT_HOURS + 0.001) {
+        if ($remaining + $asked > self::STUDENT_ABSENCE_LIMIT_HOURS + 0.001) {
             throw ValidationException::withMessages([
                 'absence_limit' => 'អ្នកមិនអាចសច្បាប់បន្តបានទេ បើនៅតែបន្តអវត្តមានសាលានឹងបញ្ឈប់ការសិក្សាតែម្តង',
             ]);
