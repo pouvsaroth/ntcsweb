@@ -327,10 +327,15 @@ final class EnrollmentService
      * which collapses to STATUS_DROPPED — that stays internal bookkeeping,
      * never a choice made through here. (Rows transferred before transfers
      * became in-place updates are also STATUS_DROPPED.)
+     *
+     * The start study date goes with the status: Not started needs one later
+     * than today ($startStudyOn, else the one saved), or startDue() would
+     * turn it back to Studying that night; Studying before it came means
+     * they start today.
      */
-    public function changeStatus(Enrollment $enrollment, string $status, ?string $reason, ?string $effectiveDate, User $actor): Enrollment
+    public function changeStatus(Enrollment $enrollment, string $status, ?string $reason, ?string $effectiveDate, User $actor, ?string $startStudyOn = null): Enrollment
     {
-        return DB::connection('tenant')->transaction(function () use ($enrollment, $status, $reason, $effectiveDate, $actor) {
+        return DB::connection('tenant')->transaction(function () use ($enrollment, $status, $reason, $effectiveDate, $actor, $startStudyOn) {
             /** @var Enrollment $enrollment */
             $enrollment = Enrollment::query()->whereKey($enrollment->getKey())->lockForUpdate()->firstOrFail();
 
@@ -343,9 +348,9 @@ final class EnrollmentService
                 app(StudentLimit::class)->assertRoomFor((int) $enrollment->student_id, (int) $enrollment->getKey());
             }
 
-            $this->recordStatus($enrollment, $enrollment->status, $status, $reason, $effectiveDate, $actor);
+            $changes = ['status' => $status, ...$this->startDateForStatus($enrollment, $status, $startStudyOn)];
 
-            $changes = ['status' => $status];
+            $this->recordStatus($enrollment, $enrollment->status, $status, $reason, $effectiveDate, $actor);
 
             // Returning to Studying: their table may have gone to someone
             // else while they weren't holding it (see
@@ -380,6 +385,38 @@ final class EnrollmentService
 
             return $enrollment;
         });
+    }
+
+    /**
+     * The start study date a status chosen by staff brings with it — see
+     * changeStatus(). Empty when it stays as it is.
+     *
+     * @return array{start_study_on?: string}
+     */
+    private function startDateForStatus(Enrollment $enrollment, string $status, ?string $startStudyOn): array
+    {
+        $today = $this->schoolToday();
+        $enrolledOn = (string) $enrollment->enrolled_at?->toDateString();
+        $saved = (string) $enrollment->start_study_on?->toDateString();
+
+        if ($status === Enrollment::STATUS_NOT_STARTED) {
+            $start = $startStudyOn ?? $saved;
+
+            if ($start <= $today) {
+                throw ValidationException::withMessages(['start_study_on' => __('Choose a start study date later than today for a student who has not started.')]);
+            }
+            if ($start < $enrolledOn) {
+                throw ValidationException::withMessages(['start_study_on' => __('The start study date cannot be before the enrollment date (:date).', ['date' => Carbon::parse($enrolledOn)->format('d-m-Y')])]);
+            }
+
+            return ['start_study_on' => $start];
+        }
+
+        if ($status === Enrollment::STATUS_ACTIVE && $saved > $today) {
+            return ['start_study_on' => max($today, $enrolledOn)];
+        }
+
+        return [];
     }
 
     /** Today in the school's own timezone (Y-m-d). */

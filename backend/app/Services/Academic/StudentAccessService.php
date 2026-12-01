@@ -15,7 +15,9 @@ use App\Models\User;
  * status, a countdown starts; after the school's grace period
  * (Tenant::studentInactiveAfterDays()) their account goes
  * User::STATUS_INACTIVE and can't sign in. An enrollment becoming Studying
- * again lifts it automatically.
+ * again lifts it automatically. A course still to come (Not started) keeps
+ * the login on too: one student can study many courses, each from its own
+ * start study date, so a gap between two of them is not the end.
  *
  * The countdown lives on the central users row (see the
  * add_studying_ended_at_to_users_table migration), so the expiry itself can
@@ -47,6 +49,8 @@ final class StudentAccessService
 
         if ((clone $enrollments)->where('status', Enrollment::STATUS_ACTIVE)->exists()) {
             $this->markStudying($user);
+        } elseif ((clone $enrollments)->where('status', Enrollment::STATUS_NOT_STARTED)->exists()) {
+            $this->markNextCourse($user);
         } elseif ((clone $enrollments)->whereIn('status', self::LEFT_STUDYING_STATUSES)->exists()) {
             $this->markLeftStudying($user);
         }
@@ -115,6 +119,20 @@ final class StudentAccessService
         if ($user->isDirty()) {
             $user->save();
         }
+    }
+
+    /**
+     * Not studying now, but the next course is waiting to start: no
+     * countdown. Only an account this rule switched off comes back — never
+     * one an admin made inactive (this also runs daily for every student).
+     */
+    private function markNextCourse(User $user): void
+    {
+        if ($user->status === User::STATUS_INACTIVE && $user->auto_deactivated_at === null) {
+            return;
+        }
+
+        $this->markStudying($user);
     }
 
     private function markLeftStudying(User $user): void

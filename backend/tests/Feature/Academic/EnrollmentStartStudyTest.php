@@ -90,6 +90,57 @@ class EnrollmentStartStudyTest extends TestCase
         $this->assertSame('Start study date reached', $history->reason);
     }
 
+    public function test_not_started_needs_a_later_start_date_and_studying_early_starts_today(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::ENROLLMENTS_UPDATE, Permissions::ENROLLMENTS_CHANGE_STATUS]);
+        $this->setUpAcademicCatalog();
+        $class = SchoolClass::factory()->forProgram($this->computerProgram)->create();
+        $id = $this->enroll(Student::factory()->create(), $class)->assertCreated()->json('data.id');
+        $url = "/api/v1/enrollments/{$id}/status";
+        $later = now('Asia/Phnom_Penh')->addDays(10)->toDateString();
+
+        foreach ([[], ['start_study_on' => $this->today()], ['start_study_on' => 'soon']] as $date) {
+            $this->postJson($url, ['status' => Enrollment::STATUS_NOT_STARTED, ...$date])
+                ->assertUnprocessable()->assertJsonValidationErrors('start_study_on');
+        }
+        $this->assertSame(Enrollment::STATUS_ACTIVE, Enrollment::findOrFail($id)->status);
+        $this->assertSame(0, EnrollmentStatusHistory::query()->where('enrollment_id', $id)->count());
+
+        $this->postJson($url, ['status' => Enrollment::STATUS_NOT_STARTED, 'start_study_on' => $later])
+            ->assertOk()->assertJsonPath('data.status', Enrollment::STATUS_NOT_STARTED)->assertJsonPath('data.start_study_on', $later);
+        // The nightly job leaves it alone.
+        $this->artisan('enrollments:start-due')->assertSuccessful();
+        $this->assertSame(Enrollment::STATUS_NOT_STARTED, Enrollment::findOrFail($id)->status);
+        // The date saved is still to come: no need to send it again.
+        $this->postJson($url, ['status' => Enrollment::STATUS_NOT_STARTED])->assertOk()->assertJsonPath('data.start_study_on', $later);
+
+        $this->postJson($url, ['status' => Enrollment::STATUS_ACTIVE])
+            ->assertOk()->assertJsonPath('data.start_study_on', $this->today());
+    }
+
+    public function test_one_student_studies_one_course_while_another_waits_for_its_own_date(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE]);
+        $this->setUpAcademicCatalog();
+        $class = SchoolClass::factory()->forProgram($this->computerProgram)->create();
+        $student = Student::factory()->create();
+        $excel = $this->msWordPackage->replicate()->fill(['code' => 'MSEXCEL2024', 'name' => 'MS Excel 2024']);
+        $excel->save();
+
+        $word = $this->enroll($student, $class)->assertCreated()->json('data.id');
+        $next = $this->enroll($student, $class, [
+            'course_package_id' => $excel->id, 'start_study_on' => now('Asia/Phnom_Penh')->addDays(10)->toDateString(),
+        ])->assertCreated()->json('data.id');
+
+        $statuses = fn () => [Enrollment::findOrFail($word)->status, Enrollment::findOrFail($next)->status];
+        $this->assertSame([Enrollment::STATUS_ACTIVE, Enrollment::STATUS_NOT_STARTED], $statuses());
+
+        // Excel starts on its date, whether or not Word is finished.
+        $this->travelTo(now()->addDays(10)->setTime(12, 0));
+        $this->artisan('enrollments:start-due')->assertSuccessful();
+        $this->assertSame([Enrollment::STATUS_ACTIVE, Enrollment::STATUS_ACTIVE], $statuses());
+    }
+
     public function test_editing_the_start_date_moves_the_status_with_it(): void
     {
         $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::ENROLLMENTS_UPDATE]);

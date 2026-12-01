@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
  * date math so all three can never drift apart.
  *
  * `next_payment_date` isn't a stored column anywhere: it's derived as
- * enrolled_at + N months, where N is how many monthly invoices have been
+ * Enrollment::studyStart() + N months, where N is how many monthly invoices have been
  * issued for that enrollment so far (the initial enrollment invoice counts
  * as month 1, so a freshly-enrolled student's next payment is due exactly
  * one month after they started). Recording a new monthly invoice next month
@@ -63,7 +63,7 @@ final class MonthlyBillingScheduleService
 
     public function nextPaymentDate(Enrollment $enrollment): ?string
     {
-        return $enrollment->enrolled_at?->copy()
+        return $enrollment->studyStart()?->copy()
             ->addMonths(max(1, (int) $enrollment->monthly_invoices_count))
             ->toDateString();
     }

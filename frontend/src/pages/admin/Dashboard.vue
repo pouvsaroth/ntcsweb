@@ -795,7 +795,7 @@ onBeforeUnmount(() => {
                 <span class="whitespace-nowrap text-sm font-semibold text-danger-600">{{ t('admin.dashboard.termStudyAlertsDays', { n: row.days ?? 0 }) }}</span>
               </div>
               <p class="text-xs text-neutral-500">{{ [row.student?.student_code, row.course, row.class].filter(Boolean).join(' · ') }}</p>
-              <p class="mt-1 text-xs text-neutral-500">{{ t('admin.dashboard.termStudyAlertsColumnEnrolled') }}: {{ formatDate(row.enrolled_at) }}</p>
+              <p class="mt-1 text-xs text-neutral-500">{{ t('admin.dashboard.termStudyAlertsColumnStart') }}: {{ formatDate(row.start_study_on) }}</p>
             </li>
           </ul>
           <div class="hidden overflow-x-auto sm:block">
@@ -805,7 +805,7 @@ onBeforeUnmount(() => {
                   <th class="py-1.5 pr-4 font-medium">{{ t('admin.invoices.columnStudent') }}</th>
                   <th class="py-1.5 pr-4 font-medium">{{ t('admin.invoices.monthlyColumnCourse') }}</th>
                   <th class="py-1.5 pr-4 font-medium">{{ t('admin.dashboard.termStudyAlertsColumnClass') }}</th>
-                  <th class="py-1.5 pr-4 font-medium">{{ t('admin.dashboard.termStudyAlertsColumnEnrolled') }}</th>
+                  <th class="py-1.5 pr-4 font-medium">{{ t('admin.dashboard.termStudyAlertsColumnStart') }}</th>
                   <th class="py-1.5 pr-4 font-medium">{{ t('admin.dashboard.termStudyAlertsColumnDays') }}</th>
                 </tr>
               </thead>
@@ -818,7 +818,7 @@ onBeforeUnmount(() => {
                   </td>
                   <td class="py-1.5 pr-4 text-neutral-700">{{ row.course ?? '—' }}</td>
                   <td class="py-1.5 pr-4 text-neutral-700">{{ row.class ?? '—' }}</td>
-                  <td class="whitespace-nowrap py-1.5 pr-4 text-neutral-700">{{ formatDate(row.enrolled_at) }}</td>
+                  <td class="whitespace-nowrap py-1.5 pr-4 text-neutral-700">{{ formatDate(row.start_study_on) }}</td>
                   <td class="whitespace-nowrap py-1.5 pr-4 font-medium text-danger-600">{{ row.days ?? '—' }}</td>
                 </tr>
               </tbody>

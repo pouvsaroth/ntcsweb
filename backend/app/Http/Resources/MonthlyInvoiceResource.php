@@ -30,7 +30,7 @@ class MonthlyInvoiceResource extends JsonResource
             ]),
             'course' => $this->whenLoaded('coursePackage', fn () => $this->coursePackage?->name),
             'class' => $this->whenLoaded('schoolClass', fn () => $this->schoolClass?->name),
-            'start_date' => $this->enrolled_at?->toDateString(),
+            'start_date' => $this->studyStart()?->toDateString(),
             'end_date' => $this->whenLoaded('schoolClass', fn () => $this->schoolClass?->end_date?->toDateString()),
             'status' => $this->status,
             'monthly_invoices_count' => $this->monthly_invoices_count,

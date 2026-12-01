@@ -16,7 +16,7 @@ use Tests\Concerns\HasAcademicCatalog;
 use Tests\TestCase;
 
 /**
- * Dashboard list: Studying students billed by term whose enroll date is more
+ * Dashboard list: Studying students billed by term who started studying more
  * than the school's term_study_alert_days (default 31) before today.
  */
 class TermStudyAlertTest extends TestCase
@@ -56,11 +56,27 @@ class TermStudyAlertTest extends TestCase
         $response->assertJsonPath('data.items.0.student.id', $term->id);
         $response->assertJsonPath('data.items.0.days', 40);
         $response->assertJsonPath('data.items.0.type_recorded', true);
-        $response->assertJsonPath('data.items.0.enrolled_at', '2026-08-01');
+        $response->assertJsonPath('data.items.0.start_study_on', '2026-08-01');
 
         // One day later the term_online student is over 31 days too.
         $this->travelTo(Carbon::parse('2026-09-11 09:00'));
         $this->getJson('/api/v1/term-study-alerts')->assertOk()->assertJsonCount(2, 'data.items');
+    }
+
+    public function test_days_count_from_the_start_study_date(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW]);
+        $this->setUpAcademicCatalog();
+        $id = $this->enroll(Student::factory()->create(), 'term', '2026-08-01');
+        Enrollment::query()->whereKey($id)->update(['start_study_on' => '2026-08-20', 'status' => Enrollment::STATUS_ACTIVE]);
+
+        $this->travelTo(Carbon::parse('2026-09-20 09:00')); // 31 days: not over
+        $this->getJson('/api/v1/term-study-alerts')->assertOk()->assertJsonCount(0, 'data.items');
+
+        $this->travelTo(Carbon::parse('2026-09-21 09:00'));
+        $this->getJson('/api/v1/term-study-alerts')->assertOk()
+            ->assertJsonPath('data.items.0.start_study_on', '2026-08-20')
+            ->assertJsonPath('data.items.0.days', 32);
     }
 
     public function test_uses_the_school_setting_and_skips_students_not_studying(): void

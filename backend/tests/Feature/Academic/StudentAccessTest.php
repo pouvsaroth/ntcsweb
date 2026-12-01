@@ -101,6 +101,45 @@ class StudentAccessTest extends TestCase
         $this->assertNull($user->fresh()->studying_ended_at);
     }
 
+    public function test_a_course_still_to_start_keeps_the_login_on_until_it_is_cancelled(): void
+    {
+        [$user, $word] = $this->studyingStudent();
+        $excel = Enrollment::factory()->forStudent($word->student)->create([
+            'status' => Enrollment::STATUS_NOT_STARTED, 'start_study_on' => now()->addDays(40)->toDateString(),
+        ]);
+
+        $word->update(['status' => Enrollment::STATUS_COMPLETED]);
+        $this->assertNull($user->fresh()->studying_ended_at);
+
+        // A countdown left from before this rule is cleared by the daily run.
+        $user->fresh()->forceFill(['studying_ended_at' => now()->subDays(20)])->save();
+        $this->artisan('students:deactivate-idle')->assertSuccessful();
+        $this->assertNull($user->fresh()->studying_ended_at);
+        $this->assertSame(User::STATUS_ACTIVE, $user->fresh()->status);
+
+        $this->travel(20)->days();
+        $this->artisan('students:deactivate-idle')->assertSuccessful();
+        $this->login($user->fresh())->assertOk();
+
+        // Nothing left to study: the countdown starts now.
+        $excel->update(['status' => Enrollment::STATUS_DROPPED]);
+        $this->assertNotNull($user->fresh()->studying_ended_at);
+    }
+
+    public function test_a_course_still_to_start_never_turns_on_an_account_an_admin_switched_off(): void
+    {
+        foreach ([User::STATUS_INACTIVE, User::STATUS_SUSPENDED] as $status) {
+            [$user, $word] = $this->studyingStudent();
+            $word->update(['status' => Enrollment::STATUS_COMPLETED]);
+            $user->fresh()->forceFill(['status' => $status])->save();
+
+            Enrollment::factory()->forStudent($word->student)->create(['status' => Enrollment::STATUS_NOT_STARTED]);
+            $this->artisan('students:deactivate-idle')->assertSuccessful();
+
+            $this->assertSame($status, $user->fresh()->status);
+        }
+    }
+
     public function test_studying_again_reactivates_an_auto_deactivated_account(): void
     {
         [$user, $enrollment] = $this->studyingStudent();
@@ -109,11 +148,8 @@ class StudentAccessTest extends TestCase
         $this->artisan('students:deactivate-idle')->assertSuccessful();
         $this->assertSame(User::STATUS_INACTIVE, $user->fresh()->status);
 
-        // A new course, not Studying yet — still locked out.
-        $next = Enrollment::factory()->forStudent($enrollment->student)->create(['status' => Enrollment::STATUS_NOT_STARTED]);
-        $this->assertSame(User::STATUS_INACTIVE, $user->fresh()->status);
-
-        $next->update(['status' => Enrollment::STATUS_ACTIVE]);
+        // Enrolled in a new course, even one that starts later: back in.
+        Enrollment::factory()->forStudent($enrollment->student)->create(['status' => Enrollment::STATUS_NOT_STARTED]);
 
         $fresh = $user->fresh();
         $this->assertSame(User::STATUS_ACTIVE, $fresh->status);

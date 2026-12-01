@@ -171,7 +171,7 @@ export const enrollmentsService = {
   /** Reseats a student within their current class only — see ChangeEnrollmentTableRequest on the backend for why this can never touch class/course. */
   changeTable: (id: number, tableId: number | null) => apiPatch<Enrollment>(`/enrollments/${id}/table`, { table_id: tableId }),
 
-  changeStatus: (id: number, input: { status: EnrollmentStatus; reason?: string | null; effective_date?: string | null }) =>
+  changeStatus: (id: number, input: { status: EnrollmentStatus; reason?: string | null; effective_date?: string | null; start_study_on?: string | null }) =>
     apiPost<Enrollment>(`/enrollments/${id}/status`, input),
 
   statusHistory: (id: number) =>

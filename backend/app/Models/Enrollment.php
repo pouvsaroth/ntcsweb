@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -193,6 +194,15 @@ class Enrollment extends Model
             }
         });
         static::deleted($sync);
+    }
+
+    /**
+     * The day study begins: monthly payments and the term alert count from
+     * it, not from the day they signed up.
+     */
+    public function studyStart(): ?Carbon
+    {
+        return $this->start_study_on ?? $this->enrolled_at;
     }
 
     public function student(): BelongsTo

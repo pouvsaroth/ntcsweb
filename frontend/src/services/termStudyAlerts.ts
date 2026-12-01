@@ -5,8 +5,8 @@ export interface TermStudyAlert {
   student: { id: number; student_code: string | null; name: string } | null
   course: string | null
   class: string | null
-  enrolled_at: string | null
-  /** Days from enroll date to today. */
+  start_study_on: string | null
+  /** Days from the start study date to today. */
   days: number | null
   /** False when listed only because no payment type is recorded (e.g. brought over from the old system). */
   type_recorded: boolean

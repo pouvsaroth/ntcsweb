@@ -15,10 +15,10 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * The dashboard's "term students studying too long" list: every Studying
- * course enrollment billed by term whose enroll date is more than the
+ * course enrollment billed by term who started studying more than the
  * school's School Settings → "term alert after" days ago
  * (Tenant::termStudyAlertDays(), default 31). Days are counted from
- * enrolled_at to today.
+ * Enrollment::studyStart() to today.
  *
  * Payment type of an enrollment (see EnrollmentPaymentTypes):
  * 1. the payment type on its own invoice;
@@ -52,9 +52,9 @@ final class TermStudyAlertController extends Controller
             ->active()
             ->whereNotNull('course_package_id')
             ->where(fn ($q) => $q->whereNull('class_id')->orWhereHas('schoolClass', fn ($c) => $c->whereNull('company_id')))
-            ->whereDate('enrolled_at', '<', $today->copy()->subDays($days)->toDateString())
+            ->whereRaw('coalesce(start_study_on, enrolled_at) < ?', [$today->copy()->subDays($days)->toDateString()])
             ->with(['student', 'schoolClass', 'coursePackage', 'invoiceItems.invoice'])
-            ->orderBy('enrolled_at')
+            ->orderByRaw('coalesce(start_study_on, enrolled_at), id')
             ->get();
 
         $types = EnrollmentPaymentTypes::resolve($enrollments);
@@ -71,8 +71,8 @@ final class TermStudyAlertController extends Controller
                 ] : null,
                 'course' => $e->coursePackage?->name,
                 'class' => $e->schoolClass?->name,
-                'enrolled_at' => $e->enrolled_at?->toDateString(),
-                'days' => $e->enrolled_at ? (int) $e->enrolled_at->copy()->startOfDay()->diffInDays($today) : null,
+                'start_study_on' => $e->studyStart()?->toDateString(),
+                'days' => $e->studyStart() ? (int) $e->studyStart()->copy()->startOfDay()->diffInDays($today) : null,
                 // False when listed only because no payment type is recorded.
                 'type_recorded' => $types[$e->id] !== null,
             ]);

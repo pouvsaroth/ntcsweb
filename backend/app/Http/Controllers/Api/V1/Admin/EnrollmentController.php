@@ -330,6 +330,7 @@ final class EnrollmentController extends Controller
             $request->validated('reason'),
             $request->validated('effective_date'),
             $request->user(),
+            $request->validated('start_study_on'),
         );
 
         return ApiResponse::success(new EnrollmentResource($enrollment->load(self::WITH)));

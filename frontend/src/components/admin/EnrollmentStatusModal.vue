@@ -18,6 +18,7 @@ import { invoicesService, type Invoice } from '@/services/invoices'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 import { formatMoney } from '@/utils/currency'
+import { todayIso } from '@/utils/certificate'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
@@ -43,6 +44,7 @@ const form = reactive({
   status: 'active' as EnrollmentStatus,
   reason: '',
   effective_date: '',
+  start_study_on: '',
 })
 
 const errors = ref<Record<string, string[]>>({})
@@ -54,6 +56,14 @@ const submitting = ref(false)
  * so the dialog stays open to say so instead of closing silently.
  */
 const clearedTableName = ref<string | null>(null)
+
+/** Not started needs a start study date still to come, or the nightly job makes it Studying again. */
+const startRequired = computed(() => form.status === 'not_started')
+const startHint = computed(() =>
+  form.start_study_on > todayIso()
+    ? t('admin.enrollments.startStudyLater', { date: formatDate(form.start_study_on) })
+    : t('admin.enrollments.startStudyMustBeLater'),
+)
 
 const reasonRequired = computed(() => enrollmentStatusesRequiringReason.includes(form.status))
 
@@ -105,6 +115,8 @@ watch(
     // edit of the last one (the full history is in the status-history modal).
     form.reason = ''
     form.effective_date = ''
+    // The saved date only helps while it is still to come.
+    form.start_study_on = enrollment.start_study_on && enrollment.start_study_on > todayIso() ? enrollment.start_study_on : ''
     errors.value = {}
     generalError.value = null
     clearedTableName.value = null
@@ -125,6 +137,7 @@ async function submit() {
       status: form.status,
       reason: reasonRequired.value ? form.reason : null,
       effective_date: reasonRequired.value ? form.effective_date : null,
+      start_study_on: startRequired.value ? form.start_study_on || null : null,
     })
     emit('saved')
 
@@ -160,6 +173,16 @@ async function submit() {
       </div>
 
       <BaseSelect v-model="form.status" :options="statusOptions" :label="t('admin.enrollments.status')" :error="errors.status?.[0]" />
+
+      <BaseInput
+        v-if="startRequired"
+        v-model="form.start_study_on"
+        type="date"
+        required
+        :label="t('admin.enrollments.startStudyOn')"
+        :hint="startHint"
+        :error="errors.start_study_on?.[0]"
+      />
 
       <template v-if="reasonRequired">
         <div>

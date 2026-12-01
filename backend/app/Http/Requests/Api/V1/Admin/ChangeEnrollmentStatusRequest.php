@@ -26,6 +26,8 @@ class ChangeEnrollmentStatusRequest extends FormRequest
             'status' => ['required', Rule::in(Enrollment::STATUSES_MANAGEABLE)],
             'reason' => [$requiresReason ? 'required' : 'nullable', 'string', 'max:2000'],
             'effective_date' => [$requiresReason ? 'required' : 'nullable', 'date'],
+            // Only for Not started — checked in EnrollmentService::changeStatus().
+            'start_study_on' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 }
