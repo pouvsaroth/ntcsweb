@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
+import AttendanceRosterRows from '@/components/admin/AttendanceRosterRows.vue'
 import AttendanceTabs from '@/components/admin/AttendanceTabs.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -12,12 +13,12 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import {
   attendanceService,
   attendanceStatuses,
-  type AttendanceEntryInput,
   type AttendanceRosterEntry,
   type AttendanceStatusValue,
 } from '@/services/attendance'
 import { classesService, type SchoolClass } from '@/services/classes'
 import { ApiRequestError } from '@/types/api'
+import { attendanceEntryInput, attendanceRowState, type AttendanceRowState } from '@/utils/attendanceRoster'
 import { formatDate } from '@/utils/date'
 
 const { t } = useI18n()
@@ -44,7 +45,7 @@ const loadingClasses = ref(true)
 const classId = ref<number | null>(null)
 const date = ref(today())
 const roster = ref<AttendanceRosterEntry[]>([])
-const rosterEntries = reactive<Record<number, { status: AttendanceStatusValue; lateMinutes: string; remarks: string }>>({})
+const rosterEntries = reactive<Record<number, AttendanceRowState>>({})
 const loadingRoster = ref(false)
 const rosterError = ref<string | null>(null)
 const saving = ref(false)
@@ -75,11 +76,7 @@ async function loadRoster() {
     dayOff.value = result.dayOff
     notHeld.value = result.notHeld
     for (const entry of roster.value) {
-      rosterEntries[entry.enrollment_id] = {
-        status: entry.status ?? 'PRESENT',
-        lateMinutes: entry.late_minutes != null ? String(entry.late_minutes) : '',
-        remarks: entry.remarks ?? '',
-      }
+      rosterEntries[entry.enrollment_id] = attendanceRowState(entry)
     }
   } catch (error) {
     rosterError.value = error instanceof ApiRequestError ? error.message : t('admin.attendance.loadFailed')
@@ -103,15 +100,7 @@ async function save() {
   saved.value = false
 
   try {
-    const entries: AttendanceEntryInput[] = roster.value.map((entry) => {
-      const state = rosterEntries[entry.enrollment_id]
-      return {
-        enrollment_id: entry.enrollment_id,
-        status: state.status,
-        late_minutes: state.status === 'LATE' && state.lateMinutes !== '' ? Number(state.lateMinutes) : null,
-        remarks: state.remarks || null,
-      }
-    })
+    const entries = roster.value.map((entry) => attendanceEntryInput(entry.enrollment_id, rosterEntries[entry.enrollment_id]))
 
     await attendanceService.save(classId.value, date.value, entries)
     saved.value = true
@@ -139,7 +128,11 @@ onMounted(async () => {
 
   // Arriving from a class's own "Students" screen (see ClassStudents.vue's
   // Attendance button) preselects that class instead of leaving the picker
-  // blank.
+  // blank. A missed day's link (MultiClassAttendance.vue) also brings its date.
+  const dateFromQuery = route.query.date
+  if (typeof dateFromQuery === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateFromQuery)) {
+    date.value = dateFromQuery
+  }
   const classIdFromQuery = Number(route.query.class_id)
   if (Number.isInteger(classIdFromQuery) && classes.value.some((c) => c.id === classIdFromQuery)) {
     classId.value = classIdFromQuery
@@ -199,53 +192,7 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div class="divide-y divide-neutral-100 rounded-lg border border-neutral-200">
-            <div v-for="entry in roster" :key="entry.enrollment_id" class="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4">
-              <div class="sm:w-56">
-                <p class="font-medium text-neutral-800">{{ entry.student.name }}</p>
-                <p class="text-xs text-neutral-500">{{ entry.table_no ?? '—' }}</p>
-              </div>
-
-              <div class="flex flex-wrap gap-1.5">
-                <button
-                  v-for="status in attendanceStatuses"
-                  :key="status"
-                  type="button"
-                  class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
-                  :class="
-                    rosterEntries[entry.enrollment_id]?.status === status
-                      ? statusVariant[status] === 'success'
-                        ? 'border-green-500 bg-green-500 text-white'
-                        : statusVariant[status] === 'danger'
-                          ? 'border-red-500 bg-red-500 text-white'
-                          : statusVariant[status] === 'warning'
-                            ? 'border-amber-500 bg-amber-500 text-white'
-                            : 'border-neutral-500 bg-neutral-500 text-white'
-                      : 'border-neutral-300 text-neutral-600 hover:bg-neutral-50'
-                  "
-                  @click="rosterEntries[entry.enrollment_id].status = status"
-                >
-                  {{ statusLabel(status) }}
-                </button>
-              </div>
-
-              <input
-                v-if="rosterEntries[entry.enrollment_id]?.status === 'LATE'"
-                v-model="rosterEntries[entry.enrollment_id].lateMinutes"
-                type="number"
-                min="0"
-                :placeholder="t('admin.attendance.lateMinutesPlaceholder')"
-                class="w-28 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
-              />
-
-              <input
-                v-model="rosterEntries[entry.enrollment_id].remarks"
-                type="text"
-                :placeholder="t('admin.attendance.remarksPlaceholder')"
-                class="flex-1 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
-              />
-            </div>
-          </div>
+          <AttendanceRosterRows :entries="roster" :states="rosterEntries" />
 
           <div class="mt-4">
             <BaseButton v-if="(auth.can('attendance.create') || auth.can('attendance.update')) && !missedDate" :loading="saving" @click="save">{{ t('admin.attendance.save') }}</BaseButton>

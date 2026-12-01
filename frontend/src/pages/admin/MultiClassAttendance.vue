@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import AttendanceRosterRows from '@/components/admin/AttendanceRosterRows.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -11,12 +12,12 @@ import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import {
   attendanceService,
   attendanceStatuses,
-  type AttendanceEntryInput,
   type AttendanceRosterEntry,
   type AttendanceStatusValue,
 } from '@/services/attendance'
 import { classesService, type SchoolClass } from '@/services/classes'
 import { ApiRequestError } from '@/types/api'
+import { attendanceEntryInput, attendanceRowState, type AttendanceRowState } from '@/utils/attendanceRoster'
 import { formatDate } from '@/utils/date'
 
 /**
@@ -26,7 +27,8 @@ import { formatDate } from '@/utils/date'
  * is fetched with the existing per-class `attendanceService.roster()`, and
  * saving fans back out into one `attendanceService.save()` call per class
  * (see save() below), keyed by the `class_id` this page tags onto each
- * fetched entry since AttendanceRosterEntry itself doesn't carry one.
+ * fetched entry since AttendanceRosterEntry itself doesn't carry one. The
+ * student rows are the one-class screen's (AttendanceRosterRows).
  */
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -73,7 +75,7 @@ const classIds = computed<number[]>(() => {
 const classNames = ref<Record<number, string>>({})
 const date = ref(today())
 const groups = ref<ClassGroup[]>([])
-const rosterEntries = reactive<Record<number, { status: AttendanceStatusValue; remarks: string }>>({})
+const rosterEntries = reactive<Record<number, AttendanceRowState>>({})
 const loadingClasses = ref(true)
 const loadingRoster = ref(false)
 const loadError = ref<string | null>(null)
@@ -114,10 +116,7 @@ async function loadRoster() {
 
     for (const group of groups.value) {
       for (const entry of group.entries) {
-        rosterEntries[entry.enrollment_id] = {
-          status: entry.status ?? 'PRESENT',
-          remarks: entry.remarks ?? '',
-        }
+        rosterEntries[entry.enrollment_id] = attendanceRowState(entry)
       }
     }
   } catch (error) {
@@ -150,11 +149,7 @@ async function save() {
   try {
     await Promise.all(
       savableGroups.value.map((group) => {
-        const entries: AttendanceEntryInput[] = group.entries.map((entry) => ({
-          enrollment_id: entry.enrollment_id,
-          status: rosterEntries[entry.enrollment_id].status,
-          remarks: rosterEntries[entry.enrollment_id].remarks || null,
-        }))
+        const entries = group.entries.map((entry) => attendanceEntryInput(entry.enrollment_id, rosterEntries[entry.enrollment_id]))
         return attendanceService.save(group.class_id, date.value, entries)
       }),
     )
@@ -231,45 +226,12 @@ onMounted(async () => {
             <BaseAlert v-if="group.not_held && !group.day_off" variant="info" class="mb-2">{{ t('admin.attendance.notHeldNotice') }}</BaseAlert>
             <BaseAlert v-if="group.missed_date" variant="danger" class="mb-2">
               {{ t('admin.attendance.missedDayLocked', { date: formatDate(group.missed_date) }) }}
+              <!-- Only this class: the others may have no class that day. -->
+              <RouterLink :to="{ path: '/admin/attendance', query: { class_id: group.class_id, date: group.missed_date } }" class="ml-1 font-semibold underline">
+                {{ t('admin.attendance.goToMissedDay', { date: formatDate(group.missed_date) }) }}
+              </RouterLink>
             </BaseAlert>
-            <div class="divide-y divide-neutral-100 rounded-lg border border-neutral-200">
-              <div v-for="entry in group.entries" :key="entry.enrollment_id" class="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4">
-                <div class="sm:w-56">
-                  <p class="font-medium text-neutral-800">{{ entry.student.name }}</p>
-                  <p class="text-xs text-neutral-500">{{ entry.student.student_code }}</p>
-                </div>
-
-                <div class="flex flex-wrap gap-1.5">
-                  <button
-                    v-for="status in attendanceStatuses"
-                    :key="status"
-                    type="button"
-                    class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
-                    :class="
-                      rosterEntries[entry.enrollment_id]?.status === status
-                        ? statusVariant[status] === 'success'
-                          ? 'border-green-500 bg-green-500 text-white'
-                          : statusVariant[status] === 'danger'
-                            ? 'border-red-500 bg-red-500 text-white'
-                            : statusVariant[status] === 'warning'
-                              ? 'border-amber-500 bg-amber-500 text-white'
-                              : 'border-neutral-500 bg-neutral-500 text-white'
-                        : 'border-neutral-300 text-neutral-600 hover:bg-neutral-50'
-                    "
-                    @click="rosterEntries[entry.enrollment_id].status = status"
-                  >
-                    {{ statusLabel(status) }}
-                  </button>
-                </div>
-
-                <input
-                  v-model="rosterEntries[entry.enrollment_id].remarks"
-                  type="text"
-                  :placeholder="t('admin.attendance.remarksPlaceholder')"
-                  class="flex-1 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
-                />
-              </div>
-            </div>
+            <AttendanceRosterRows :entries="group.entries" :states="rosterEntries" />
           </div>
 
           <div class="mt-5">
