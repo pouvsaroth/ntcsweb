@@ -1143,6 +1143,13 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { permission: 'funds.view', titleKey: 'adminNav.items.funds' },
   },
   {
+    // Political Party > Dashboard: candidates and agents as columns by province, district and commune.
+    path: 'party/dashboard',
+    name: 'admin.party.dashboard',
+    component: () => import('@/pages/admin/party/PartyDashboard.vue'),
+    meta: { permission: 'party-dashboard.view', titleKey: 'admin.partyDashboard.title' },
+  },
+  {
     // Political Party > Branches: branches / offices at a province, district, commune or village.
     path: 'party/branches',
     name: 'admin.party.branches',

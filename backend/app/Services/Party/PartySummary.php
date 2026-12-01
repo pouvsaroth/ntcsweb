@@ -15,11 +15,14 @@ use Illuminate\Database\Eloquent\Builder;
  * Political Party > Candidates & Agents, Summary: seats, full and reserve
  * candidates, agents (and the women in each) and missing full candidates
  * for an election year. One row per place under the pick: provinces, then a
- * province's districts, then a district's communes.
+ * province's districts, then a district's communes. Also the candidates and
+ * agents by province, district and commune at once (Political Party > Dashboard).
  */
 final class PartySummary
 {
     private const COUNTS = ['seats', 'full', 'full_women', 'reserve', 'reserve_women', 'agents', 'agents_women', 'shortage'];
+
+    private const PEOPLE = ['full', 'full_women', 'reserve', 'reserve_women', 'agents', 'agents_women'];
 
     /**
      * Places with no seats, candidates or agents are left out, except a
@@ -63,19 +66,8 @@ final class PartySummary
         foreach ($this->scoped(CommuneSeat::query(), $year, $picked)->toBase()->get(['province_id', 'district_id', 'commune_id', 'seats']) as $row) {
             $add($row, ['seats' => $row->seats]);
         }
-        $members = $this->scoped(CommuneMember::query(), $year, $picked)->join('staff', 'staff.id', '=', 'commune_members.staff_id')
-            ->selectRaw("province_id, district_id, commune_id,
-                count(*) filter (where role = 'full') as full_count, count(*) filter (where role = 'full' and gender = 'female') as full_women,
-                count(*) filter (where role = 'reserve') as reserve_count, count(*) filter (where role = 'reserve' and gender = 'female') as reserve_women")
-            ->groupBy('province_id', 'district_id', 'commune_id')->toBase()->get();
-        foreach ($members as $row) {
-            $add($row, ['full' => $row->full_count, 'full_women' => $row->full_women, 'reserve' => $row->reserve_count, 'reserve_women' => $row->reserve_women]);
-        }
-        $agents = $this->scoped(PartyAgent::query(), $year, $picked)->join('staff', 'staff.id', '=', 'party_agents.staff_id')
-            ->selectRaw("province_id, district_id, commune_id, count(*) as agents, count(*) filter (where gender = 'female') as agents_women")
-            ->groupBy('province_id', 'district_id', 'commune_id')->toBase()->get();
-        foreach ($agents as $row) {
-            $add($row, ['agents' => $row->agents, 'agents_women' => $row->agents_women]);
+        foreach ($this->people($year, $picked) as [$row, $counts]) {
+            $add($row, $counts);
         }
 
         $rows = [];
@@ -101,6 +93,78 @@ final class PartySummary
             ], $rows)),
             'totals' => $totals,
         ];
+    }
+
+    /**
+     * Candidates and agents in the pick, by province, by district and by
+     * commune: only places with someone, most people first. Someone who is
+     * both a candidate and an agent counts once in each.
+     *
+     * @param  array{province_id?: int|null, district_id?: int|null, commune_id?: int|null}  $picked
+     * @return array{totals: array<string, int>, levels: array<string, list<array<string, mixed>>>}
+     */
+    public function charts(int $year, array $picked): array
+    {
+        $zero = array_fill_keys(self::PEOPLE, 0);
+        $totals = $zero;
+        $levels = ['province' => [], 'district' => [], 'commune' => []];
+        foreach ($this->people($year, $picked) as [$row, $counts]) {
+            $ids = ['province_id' => (int) $row->province_id, 'district_id' => (int) $row->district_id, 'commune_id' => (int) $row->commune_id];
+            foreach (array_keys($levels) as $depth => $level) {
+                // A place and every level above it.
+                $levels[$level][$ids["{$level}_id"]] ??= [...array_slice($ids, 0, $depth + 1, true), ...$zero];
+                foreach ($counts as $key => $value) {
+                    $levels[$level][$ids["{$level}_id"]][$key] += (int) $value;
+                }
+            }
+            foreach ($counts as $key => $value) {
+                $totals[$key] += (int) $value;
+            }
+        }
+
+        // The communes point at every place there is.
+        $names = Places::namer(collect($levels['commune'])->values());
+        $people = fn (array $row) => $row['full'] + $row['reserve'] + $row['agents'];
+        foreach ($levels as $level => $rows) {
+            usort($rows, fn (array $a, array $b) => [$people($b), $a["{$level}_id"]] <=> [$people($a), $b["{$level}_id"]]);
+            $levels[$level] = array_map(function (array $row) use ($names, $level, $zero) {
+                $places = $names($row);
+
+                return [
+                    'place' => $places[$level],
+                    'within' => array_values(array_filter(match ($level) {
+                        'commune' => [$places['district'], $places['province']],
+                        'district' => [$places['province']],
+                        default => [],
+                    })),
+                    ...array_intersect_key($row, $zero),
+                ];
+            }, $rows);
+        }
+
+        return ['totals' => $totals, 'levels' => $levels];
+    }
+
+    /**
+     * The candidates and agents of each commune in the pick.
+     *
+     * @param  array<string, int|list<int>|null>  $picked
+     * @return list<array{0: object, 1: array<string, int>}> [the commune's place ids, its counts]: one for its candidates, one for its agents
+     */
+    private function people(int $year, array $picked): array
+    {
+        $members = $this->scoped(CommuneMember::query(), $year, $picked)->join('staff', 'staff.id', '=', 'commune_members.staff_id')
+            ->selectRaw("province_id, district_id, commune_id,
+                count(*) filter (where role = 'full') as full_count, count(*) filter (where role = 'full' and gender = 'female') as full_women,
+                count(*) filter (where role = 'reserve') as reserve_count, count(*) filter (where role = 'reserve' and gender = 'female') as reserve_women")
+            ->groupBy('province_id', 'district_id', 'commune_id')->toBase()->get()
+            ->map(fn ($row) => [$row, ['full' => $row->full_count, 'full_women' => $row->full_women, 'reserve' => $row->reserve_count, 'reserve_women' => $row->reserve_women]]);
+        $agents = $this->scoped(PartyAgent::query(), $year, $picked)->join('staff', 'staff.id', '=', 'party_agents.staff_id')
+            ->selectRaw("province_id, district_id, commune_id, count(*) as agents, count(*) filter (where gender = 'female') as agents_women")
+            ->groupBy('province_id', 'district_id', 'commune_id')->toBase()->get()
+            ->map(fn ($row) => [$row, ['agents' => $row->agents, 'agents_women' => $row->agents_women]]);
+
+        return [...$members, ...$agents];
     }
 
     /**

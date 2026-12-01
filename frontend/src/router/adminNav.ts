@@ -314,10 +314,11 @@ export const adminNav: AdminNavGroup[] = [
     ],
   },
   {
-    // Political Party: branches / offices by place, and Locations (Cambodia's provinces, districts, communes, villages).
+    // Political Party: the dashboard, branches / offices by place, and Locations (Cambodia's provinces, districts, communes, villages).
     labelKey: 'adminNav.groups.politicalParty',
     icon: 'userGroup',
     items: [
+      { labelKey: 'adminNav.items.partyDashboard', icon: 'chartBar', to: '/admin/party/dashboard', permission: 'party-dashboard.view' },
       { labelKey: 'adminNav.items.partyBranches', icon: 'building', to: '/admin/party/branches', permission: 'party-branches.view' },
       { labelKey: 'adminNav.items.communeMembers', icon: 'users', to: '/admin/party/commune-members', permission: 'commune-members.view' },
       { labelKey: 'adminNav.items.partyDocuments', icon: 'folder', to: '/admin/party/documents', permission: 'party-documents.view' },

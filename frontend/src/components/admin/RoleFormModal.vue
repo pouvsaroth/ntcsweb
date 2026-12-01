@@ -437,6 +437,7 @@ const MODULES: ModuleEntry[] = [
   tab('Fund', 'Reports', 'Summary', '/admin/fund-reports/summary', ['funds.view']),
   tab('Fund', 'Reports', 'Money in & out', '/admin/fund-reports/money-in-out', ['funds.view']),
   tab('Fund', 'Reports', 'Providers by month', '/admin/fund-reports/providers-by-month', ['funds.view']),
+  { name: 'Party dashboard', group: 'Political Party', actions: { view: 'party-dashboard.view' } },
   { name: 'Branches', group: 'Political Party', actions: crud('party-branches') },
   { name: 'Candidates & Agents', group: 'Political Party', parent: 'Candidates & Agents', menu: true, actions: crud('commune-members') },
   tab('Political Party', 'Candidates & Agents', 'Summary', '/admin/party/commune-members/summary', ['commune-members.view']),

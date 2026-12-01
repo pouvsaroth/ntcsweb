@@ -1133,6 +1133,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('commune-members/{id}/paper-files/{file}', [CommuneMemberPaperController::class, 'destroyFile'])->whereNumber('file')->whereNumber('id')->name('commune-members.papers.files.destroy');
         // Summary: counts per place, and the official documents (Excel / PDF / image) with their heading.
         Route::get('party-report/summary', [PartyReportController::class, 'summary'])->name('party-report.summary');
+        Route::get('party-report/dashboard', [PartyReportController::class, 'dashboard'])->name('party-report.dashboard');
         Route::get('party-report/export', [PartyReportController::class, 'export'])->name('party-report.export');
         Route::get('party-report/settings', [PartyReportController::class, 'settings'])->name('party-report.settings');
         Route::put('party-report/settings', [PartyReportController::class, 'updateSettings'])->name('party-report.settings.update');

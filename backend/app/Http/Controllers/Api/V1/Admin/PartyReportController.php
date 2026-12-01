@@ -25,7 +25,8 @@ use Illuminate\Validation\ValidationException;
  * Political Party > Candidates & Agents, Summary: the counts per place (see
  * PartySummary), and the party's official documents for a district (see
  * PartyDocuments). Reading and downloading follow commune-members.view,
- * changing the documents' heading commune-members.update.
+ * changing the documents' heading commune-members.update. Political Party >
+ * Dashboard has its own permission, party-dashboard.view.
  */
 final class PartyReportController extends Controller
 {
@@ -41,6 +42,21 @@ final class PartyReportController extends Controller
             'election_year' => $year,
             'place' => $this->pickedPlace($request),
             ...$summary->build($year, $picked),
+        ]);
+    }
+
+    /** Candidates and agents by province, district and commune, with the years to pick from. */
+    public function dashboard(Request $request, PartySummary $summary): JsonResponse
+    {
+        abort_unless((bool) $request->user()?->hasPermission(Permissions::PARTY_DASHBOARD_VIEW), 403);
+        $picked = $request->validate(array_fill_keys(self::PLACE_FILTERS, ['nullable', 'integer']));
+        $year = $this->year($request);
+
+        return ApiResponse::success([
+            'election_year' => $year,
+            'years' => $this->electionYears(),
+            'place' => $this->pickedPlace($request),
+            ...$summary->charts($year, $picked),
         ]);
     }
 

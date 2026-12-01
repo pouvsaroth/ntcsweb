@@ -230,6 +230,44 @@ class PartyReportTest extends TestCase
         }
     }
 
+    public function test_the_dashboard_counts_candidates_and_agents_at_every_level(): void
+    {
+        $this->fill();
+        // More people in another province, so it comes first; another year is not counted.
+        $far = Commune::factory()->create(['district_id' => District::factory()->create(['province_id' => Province::factory()->create()->id])->id]);
+        $there = ['election_year' => 2027, 'province_id' => $far->district->province_id, 'district_id' => $far->district_id, 'commune_id' => $far->id];
+        foreach (range(1, 7) as $i) {
+            PartyAgent::query()->create([...$there, 'staff_id' => Staff::factory()->create(['gender' => 'male'])->id]);
+        }
+        $this->candidate($this->b, 'full', 1, [], ['election_year' => 2022]);
+
+        $url = '/api/v1/party-report/dashboard';
+        $this->getJson($url)->assertForbidden(); // Candidates & Agents alone does not open it.
+        $this->actingAsAdminWithPermissions([Permissions::PARTY_DASHBOARD_VIEW]);
+        $this->getJson('/api/v1/party-report/summary')->assertForbidden();
+
+        $all = $this->getJson($url)->assertOk()->assertJsonPath('data.election_year', 2027)->assertJsonPath('data.years', [2027, 2022])->json('data');
+        $this->assertSame(['full' => 3, 'full_women' => 1, 'reserve' => 1, 'reserve_women' => 1, 'agents' => 9, 'agents_women' => 1], $all['totals']);
+        $ids = fn (array $data, string $level) => array_column(array_column($data['levels'][$level], 'place'), 'id');
+        $this->assertSame([$there['province_id'], $this->district->province_id], $ids($all, 'province'));
+        $this->assertSame([$far->district_id, $this->district->id], $ids($all, 'district'));
+        $this->assertSame([$far->id, $this->a->id, $this->b->id], $ids($all, 'commune'));
+        $this->assertSame([0, 3, 0], array_column($all['levels']['commune'], 'full'));
+        $this->assertSame([7, 0, 2], array_column($all['levels']['commune'], 'agents'));
+        $this->assertSame([], $all['levels']['province'][0]['within']);
+        $this->assertSame([$this->district->id, $this->district->province_id], array_column($all['levels']['commune'][1]['within'], 'id'));
+        // Every level adds up to the totals.
+        foreach ($all['levels'] as $rows) {
+            $this->assertSame([3, 1, 9], [array_sum(array_column($rows, 'full')), array_sum(array_column($rows, 'reserve')), array_sum(array_column($rows, 'agents'))]);
+        }
+
+        $picked = $this->getJson("{$url}?election_year=2027&province_id={$this->district->province_id}&district_id={$this->district->id}")->assertOk()->json('data');
+        $this->assertSame([[$this->district->province_id], [$this->district->id], [$this->a->id, $this->b->id]], [$ids($picked, 'province'), $ids($picked, 'district'), $ids($picked, 'commune')]);
+        $this->assertSame([2, $this->district->id], [$picked['totals']['agents'], $picked['place']['id']]);
+        $this->assertSame([$this->b->id], $ids($this->getJson("{$url}?election_year=2027&commune_id={$this->b->id}")->json('data'), 'commune'));
+        $this->getJson("{$url}?election_year=2031")->assertOk()->assertJsonPath('data.totals.agents', 0)->assertJsonPath('data.levels.province', []);
+    }
+
     public function test_places_images_and_permissions_are_checked(): void
     {
         $url = '/api/v1/party-report/export?election_year=2027';

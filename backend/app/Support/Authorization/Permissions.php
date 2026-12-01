@@ -914,6 +914,9 @@ final class Permissions
 
     public const COMMUNE_MEMBERS_DELETE = 'commune-members.delete';
 
+    // Political Party > Dashboard: candidates and agents by province, district and commune (counts only).
+    public const PARTY_DASHBOARD_VIEW = 'party-dashboard.view';
+
     // Political Party > Documents: the party's private files in folders (never published).
     public const PARTY_DOCUMENTS_VIEW = 'party-documents.view';
 
@@ -1815,6 +1818,7 @@ final class Permissions
                 self::LENDERS_DELETE => 'Delete lenders',
             ],
             'Political Party' => [
+                self::PARTY_DASHBOARD_VIEW => 'View the political party dashboard',
                 self::PARTY_LOCATIONS_VIEW => 'Search provinces, districts, communes and villages',
                 self::PARTY_BRANCHES_VIEW => 'View party branches and offices (and export them)',
                 self::PARTY_BRANCHES_CREATE => 'Add party branches',
@@ -2344,6 +2348,7 @@ final class Permissions
                 self::DASHBOARD_CARDS_MARKETING,
                 self::REFERRALS_VIEW, self::REFERRALS_UPDATE,
                 self::BROADCASTS_VIEW, self::BROADCASTS_CREATE, self::BROADCASTS_DELETE,
+                self::PARTY_DASHBOARD_VIEW,
                 self::PARTY_LOCATIONS_VIEW,
                 self::PARTY_BRANCHES_VIEW, self::PARTY_BRANCHES_CREATE, self::PARTY_BRANCHES_UPDATE, self::PARTY_BRANCHES_DELETE,
                 self::ELECTION_OFFICES_VIEW, self::ELECTION_OFFICES_CREATE, self::ELECTION_OFFICES_UPDATE, self::ELECTION_OFFICES_DELETE,
