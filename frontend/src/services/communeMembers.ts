@@ -1,11 +1,12 @@
-import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
+import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost, apiPostWithMeta } from '@/services/http'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { PlaceBrief } from '@/services/partyLocations'
+import type { PartyRole } from '@/services/positions'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
 export type MemberRole = 'full' | 'reserve'
 
-/** Political Party > Commune members: an HRM staff member on a commune's full or reserve list for an election year. */
+/** Political Party > Candidates & Agents, Candidates: an HRM staff member on a commune's full or reserve list for an election year. */
 export interface CommuneMember {
   id: number
   election_year: number
@@ -16,12 +17,19 @@ export interface CommuneMember {
   role: MemberRole
   /** No. in the commune's full or reserve list (1, 2, …). */
   position: number
+  /** As written on the list (the staff record has the official village). */
+  address: string | null
+  /** Election office where they vote. */
+  office_code: string | null
+  education: string | null
   remark: string | null
-  /** From the staff record (edit it in HRM > Staff). */
+  /** From the staff record (an employee's is edited in HRM > Staff only). */
   staff: {
     id: number
     employee_code: string | null
     name: string
+    first_name: string | null
+    last_name: string | null
     other_name: string | null
     gender: string | null
     /** yyyy-mm-dd */
@@ -29,6 +37,9 @@ export interface CommuneMember {
     national_id: string | null
     phone: string | null
     position: string | null
+    /** Set for a candidate / agent who is not an employee: editable here. */
+    party_role: PartyRole | null
+    has_login: boolean
     village: { name_km: string; name_latin: string } | null
     photo_url: string | null
     /** No longer working (left, suspended or deleted). */
@@ -36,13 +47,30 @@ export interface CommuneMember {
   } | null
 }
 
+/** A new person, or changes to a party person already on the row. */
+export interface PartyPersonInput {
+  first_name: string
+  last_name: string
+  gender: string | null
+  date_of_birth: string | null
+  national_id: string | null
+  phone: string | null
+  /** Make a login with the phone number (needs staff.create). */
+  create_login: boolean
+}
+
 export interface CommuneMemberInput {
   election_year: number
   commune_id: number
-  staff_id: number
+  /** Left out for a new person. */
+  staff_id?: number
+  person?: PartyPersonInput
   role: MemberRole
   /** null = at the end of the list. */
   position: number | null
+  address: string | null
+  office_code: string | null
+  education: string | null
   remark: string | null
 }
 
@@ -83,8 +111,13 @@ export const communeMembersService = {
     return { data: result.data, pagination: result.meta?.pagination as LengthAwarePaginationMeta, summary: result.meta?.summary as MemberSummary }
   },
   staffOptions: (year: number) => apiGet<MemberStaffOption[]>('/commune-members/staff-options', { params: { election_year: year } }),
-  create: (input: CommuneMemberInput) => apiPost<CommuneMember>('/commune-members', input),
-  update: (id: number, input: CommuneMemberInput) => apiPut<CommuneMember>(`/commune-members/${id}`, input),
+  /** Saves the row; returns the first password when a login was made (shown once). */
+  async save(id: number | null, input: CommuneMemberInput): Promise<string | null> {
+    const result = id === null
+      ? await apiPostWithMeta<CommuneMember>('/commune-members', input)
+      : await apiPostWithMeta<CommuneMember>(`/commune-members/${id}`, { ...input, _method: 'PUT' })
+    return (result.meta?.temporary_password as string) ?? null
+  },
   remove: (id: number) => apiDelete(`/commune-members/${id}`),
   template: () => apiDownload('/commune-members/template', 'commune-members-template.xlsx'),
   importFile(year: number, file: File) {

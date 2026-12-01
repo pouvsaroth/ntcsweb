@@ -24,8 +24,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $role_id
  * @property string $name
  * @property string $status
+ * @property string|null $party_role
  */
-#[Fillable(['name', 'role_id', 'description', 'status'])]
+#[Fillable(['name', 'role_id', 'description', 'status', 'party_role'])]
 class Position extends Model
 {
     use Auditable, HasFactory, SoftDeletes;
@@ -36,6 +37,16 @@ class Position extends Model
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_INACTIVE = 'inactive';
+
+    /**
+     * Political Party people kept in HRM > Staff, not employees (null = an
+     * employee position) — see Staff::scopeEmployees().
+     */
+    public const PARTY_CANDIDATE = 'candidate';
+
+    public const PARTY_AGENT = 'agent';
+
+    public const PARTY_ROLES = [self::PARTY_CANDIDATE, self::PARTY_AGENT];
 
     protected $attributes = [
         'status' => self::STATUS_ACTIVE,

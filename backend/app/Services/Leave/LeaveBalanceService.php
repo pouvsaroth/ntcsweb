@@ -270,7 +270,7 @@ final class LeaveBalanceService
         DB::connection('tenant')->transaction(function () use ($fromYear, $toYear, $yearEnd, $types, $by, &$entries, &$days) {
             LeaveBalanceEntry::query()->where('year', $toYear)->where('kind', LeaveBalanceEntry::KIND_CARRY_FORWARD)->delete();
 
-            Staff::query()->whereIn('status', Staff::STATUSES_WORKING)->each(function (Staff $staff) use ($fromYear, $toYear, $yearEnd, $types, $by, &$entries, &$days) {
+            Staff::query()->employees()->whereIn('status', Staff::STATUSES_WORKING)->each(function (Staff $staff) use ($fromYear, $toYear, $yearEnd, $types, $by, &$entries, &$days) {
                 foreach ($types as $type) {
                     $policy = LeavePolicy::forStaff($staff, $type->id);
                     if ($policy === null || $policy->max_carry_forward_days <= 0) {

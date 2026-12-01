@@ -59,6 +59,7 @@ final class PerformanceReviewController extends Controller
 
         $already = PerformanceReview::query()->where('performance_cycle_id', $performanceCycle->id)->pluck('staff_id');
         $staff = Staff::query()
+            ->employees()
             ->whereIn('status', Staff::STATUSES_WORKING)
             ->whereNotIn('id', $already)
             ->with(['reportsTo', 'department', 'position'])

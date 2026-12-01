@@ -38,7 +38,7 @@ final class LeaveBalanceController extends Controller
             ->when($request->filled('leave_type_id'), fn ($q) => $q->whereKey($request->integer('leave_type_id')))
             ->orderBy('name')->get();
 
-        $staff = ApiQuery::for(Staff::query()->whereIn('status', Staff::STATUSES_WORKING), $request)
+        $staff = ApiQuery::for(Staff::query()->employees()->whereIn('status', Staff::STATUSES_WORKING), $request)
             ->searchable('first_name', 'last_name', 'employee_code')
             ->sortable(['employee_code', 'first_name'], default: 'employee_code')
             ->maxPerPage(100)

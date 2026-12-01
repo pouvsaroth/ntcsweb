@@ -32,6 +32,7 @@ class UpdatePositionRequest extends FormRequest
             'role_id' => ['sometimes', 'required', Rule::exists('roles', 'id')->where('tenant_id', $tenantId)],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', Rule::in([Position::STATUS_ACTIVE, Position::STATUS_INACTIVE])],
+            'party_role' => ['nullable', Rule::in(Position::PARTY_ROLES)],
         ];
     }
 }

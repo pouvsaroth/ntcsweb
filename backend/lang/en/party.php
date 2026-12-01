@@ -29,6 +29,9 @@ return [
         'nothing' => 'No rows found. Use the template: Province, District, Commune, then Office code + Office name, or Seats.',
     ],
     'members' => [
+        'editInStaff' => 'This person is an employee. Change their details in HRM > Staff.',
+        'firstName' => 'First name',
+        'lastName' => 'Last name',
         'chooseCommune' => 'Choose a commune.',
         'alreadyOn' => 'This staff member is already on the list of :commune for :year.',
         'staffNotFound' => 'No staff member has employee code ":code".',

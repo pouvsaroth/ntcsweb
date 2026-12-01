@@ -19,7 +19,7 @@ final class CommuneMemberLists
      * Save `$member` with `$data` at its position, and renumber the list it
      * left (if it moved) and the list it joined.
      *
-     * @param  array{election_year: int, province_id: int, district_id: int, commune_id: int, staff_id: int, role: string, position: int|null, remark: string|null}  $data
+     * @param  array{election_year: int, province_id: int, district_id: int, commune_id: int, staff_id: int, role: string, position: int|null, ...}  $data
      */
     public function place(CommuneMember $member, array $data): CommuneMember
     {

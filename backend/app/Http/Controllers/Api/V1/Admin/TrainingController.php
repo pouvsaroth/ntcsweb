@@ -115,7 +115,7 @@ final class TrainingController extends Controller
         $this->authorizeView($request);
 
         $teacherPositions = Position::teacherPositionIds();
-        $staff = Staff::query()->active()->orderBy('first_name')->orderBy('last_name')
+        $staff = Staff::query()->employees()->active()->orderBy('first_name')->orderBy('last_name')
             ->get(['id', 'first_name', 'last_name', 'employee_code', 'position_id'])
             ->map(fn (Staff $s) => [
                 'id' => $s->id,

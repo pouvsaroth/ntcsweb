@@ -92,6 +92,7 @@ const form = reactive<Omit<StaffInput, 'photo' | 'national_id_photo' | 'signatur
   position_id: null,
   hire_date: isoDate(today),
   status: 'active',
+  create_login: true,
   branch_id: null,
   department_id: null,
   team_id: null,
@@ -161,6 +162,16 @@ const genderOptions = computed(() => [
   { value: 'female', label: t('admin.staff.genderFemale') },
   { value: 'other', label: t('admin.staff.genderOther') },
 ])
+
+/** "Create login" shows until they have one. */
+const canCreateLogin = computed(() => !isEditing.value || (staffUserId.value === null && !ownOnly.value))
+// A new employee gets a login unless unticked; a Political Party candidate /
+// agent only when ticked. Once ticked or unticked by hand, it stays.
+const loginTouched = ref(false)
+function setPosition(value: string) {
+  form.position_id = value ? Number(value) : null
+  if (!isEditing.value && !loginTouched.value) form.create_login = !positions.value.find((p) => p.id === form.position_id)?.party_role
+}
 
 const positionOptions = computed(() => positions.value.map((position) => ({ value: String(position.id), label: position.name })))
 
@@ -398,7 +409,8 @@ async function load() {
     form.date_of_birth = staff.date_of_birth ?? ''
     form.birth_place = staff.birth_place ?? ''
     form.national_id = staff.national_id ?? ''
-    form.phone = staff.phone
+    form.phone = staff.phone ?? ''
+    form.create_login = false
     form.email = staff.email ?? ''
     form.house_no = staff.house_no ?? ''
     form.street_no = staff.street_no ?? ''
@@ -445,8 +457,8 @@ async function submit() {
 
   try {
     if (isEditing.value) {
-      await staffService.update(staffId.value!, payload)
-      await router.push('/admin/staff')
+      temporaryPassword.value = (await staffService.update(staffId.value!, payload)).temporaryPassword
+      if (!temporaryPassword.value) await router.push('/admin/staff')
     } else {
       const { staff, temporaryPassword: password } = await staffService.create(payload)
       if (fromOffer.value) {
@@ -460,6 +472,7 @@ async function submit() {
       // away — there is no other channel (no SMS, email is optional) to
       // relay it, same as the old StaffFormModal's behavior.
       temporaryPassword.value = password
+      if (!password && !hireWarning.value) await router.push('/admin/staff')
     }
   } catch (error) {
     if (error instanceof ApiRequestError && error.errors) {
@@ -483,10 +496,10 @@ onMounted(load)
       </h1>
     </div>
 
-    <div v-if="temporaryPassword" class="max-w-lg space-y-4">
+    <div v-if="temporaryPassword || hireWarning" class="max-w-lg space-y-4">
       <BaseAlert v-if="hireWarning" variant="warning">{{ hireWarning }}</BaseAlert>
-      <BaseAlert variant="success">{{ t('admin.staff.temporaryPasswordMessage') }}</BaseAlert>
-      <div>
+      <BaseAlert v-if="temporaryPassword" variant="success">{{ t('admin.staff.temporaryPasswordMessage') }}</BaseAlert>
+      <div v-if="temporaryPassword">
         <label class="mb-1.5 block text-sm font-medium text-neutral-700">{{ t('admin.staff.temporaryPasswordLabel') }}</label>
         <code class="block rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 text-sm font-mono text-neutral-900">
           {{ temporaryPassword }}
@@ -557,7 +570,7 @@ onMounted(load)
                 :label="t('admin.staff.position')"
                 :error="errors.position_id?.[0]"
                 :disabled="ownOnly"
-                @update:model-value="(value: string) => (form.position_id = value ? Number(value) : null)"
+                @update:model-value="setPosition"
               />
               <template v-if="!ownOnly">
                 <BaseInput v-model="form.hire_date" type="date" :label="t('admin.staff.hireDate')" :error="errors.hire_date?.[0]" />
@@ -722,11 +735,18 @@ onMounted(load)
           <section>
             <h2 class="mb-1 text-sm font-semibold text-neutral-800">{{ t('admin.staff.contactSection') }}</h2>
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
-              <BaseInput v-model="form.phone" required :label="t('admin.staff.phone')" :error="errors.phone?.[0]" />
+              <BaseInput v-model="form.phone" :required="canCreateLogin ? form.create_login : true" :label="t('admin.staff.phone')" :error="errors.phone?.[0]" />
               <BaseInput v-model="form.email" type="email" :label="t('admin.staff.email')" :error="errors.email?.[0]" />
               <BaseInput v-model="form.facebook" :label="t('admin.staff.facebook')" :error="errors.facebook?.[0]" />
               <BaseInput v-model="form.telegram" :label="t('admin.staff.telegram')" :error="errors.telegram?.[0]" />
               <BaseInput v-model="form.other_contact" :label="t('admin.staff.otherContact')" :error="errors.other_contact?.[0]" />
+            </div>
+            <div v-if="canCreateLogin" class="mt-4">
+              <label class="flex items-center gap-2 text-sm font-medium text-neutral-700">
+                <input v-model="form.create_login" type="checkbox" class="rounded border-neutral-300 text-primary-600 focus:ring-primary-500" @change="loginTouched = true" />
+                {{ t('admin.staff.createLogin') }}
+              </label>
+              <p class="mt-1 text-xs text-neutral-500">{{ form.create_login ? t('admin.staff.createLoginHint') : t('admin.staff.noLoginHint') }}</p>
             </div>
           </section>
 

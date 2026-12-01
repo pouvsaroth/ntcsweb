@@ -100,7 +100,7 @@ final class ClassroomObservationController extends Controller
         abort_unless($this->access->can($request->user(), ProfessionalDevelopmentAccess::OBSERVATIONS, 'create') || $this->access->canManage($request->user(), ProfessionalDevelopmentAccess::OBSERVATIONS), 403);
 
         $teacherPositions = Position::teacherPositionIds();
-        $staff = Staff::query()->active()->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'employee_code', 'position_id']);
+        $staff = Staff::query()->employees()->active()->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'employee_code', 'position_id']);
         $person = fn (Staff $s) => ['id' => $s->id, 'name' => $s->fullName(), 'employee_code' => $s->employee_code];
 
         return ApiResponse::success([

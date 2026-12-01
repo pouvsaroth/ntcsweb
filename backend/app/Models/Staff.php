@@ -28,10 +28,9 @@ use Illuminate\Support\Facades\Storage;
  * assistantTeachers() belong-to-many this model, filtered to those
  * positions at the request-validation layer (StoreSchoolClassRequest).
  *
- * `user_id` is nullable at the schema level, but in practice
- * StaffController::store() always sets it in the
- * same transaction it creates the row in, deriving the role from
- * `position.role` rather than ever accepting one from the request. See
+ * `user_id` is null for staff saved without a login ("Create login" not
+ * ticked). StaffController::store() and StaffLoginCreator set it, deriving
+ * the role from `position.role`, never accepting one from the request. See
  * Fillable: `user_id` is deliberately absent, so a client can never point a
  * Staff row at an arbitrary existing user by shape of the request body alone.
  *
@@ -47,6 +46,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string $employee_code
  * @property string|null $first_name
  * @property string|null $last_name
+ * @property string|null $phone
  * @property string|null $photo_path
  * @property string $status
  */
@@ -296,6 +296,19 @@ class Staff extends Model
     public function scopeActive(Builder $query): void
     {
         $query->where('status', self::STATUS_ACTIVE);
+    }
+
+    /**
+     * Leaves out Political Party people (candidates and agents, by their
+     * position): they are in HRM > Staff but don't work here, so attendance,
+     * leave, payroll, the org chart and staff pickers skip them. Someone in
+     * an employee position who is also a candidate stays in.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeEmployees(Builder $query): void
+    {
+        $query->whereNotIn('position_id', Position::query()->withTrashed()->whereNotNull('party_role')->select('id'));
     }
 
     /**

@@ -202,6 +202,7 @@ final class StaffAttendanceController extends Controller
     public function staffQuery(array $data): Builder
     {
         return Staff::query()
+            ->employees()
             ->whereIn('status', Staff::STATUSES_WORKING)
             ->when($data['department_id'] ?? null, fn (Builder $q, $id) => $q->where('department_id', $id))
             ->when($data['branch_id'] ?? null, fn (Builder $q, $id) => $q->where('branch_id', $id))

@@ -19,7 +19,8 @@ export interface Staff {
   national_id: string | null
   national_id_photo_url: string | null
   email: string | null
-  phone: string
+  /** null: saved without a login and without a phone. */
+  phone: string | null
   house_no: string | null
   street_no: string | null
   village_code: string | null
@@ -76,6 +77,8 @@ export interface StaffInput {
   position_id: number | null
   hire_date: string
   status: StaffStatus
+  /** Make a login (the phone is its sign-in and first password); ignored for someone who has one. */
+  create_login: boolean
   branch_id: number | null
   department_id: number | null
   team_id: number | null
@@ -89,7 +92,7 @@ const ORGANIZATION_FIELDS = ['branch_id', 'department_id', 'team_id', 'job_grade
 
 export interface StaffCreated {
   staff: Staff
-  /** Shown once, right after creation — see UserProvisioningService on the backend. */
+  /** Shown once, right after the login is made; null when none was — see UserProvisioningService on the backend. */
   temporaryPassword: string | null
 }
 
@@ -123,6 +126,7 @@ function toFormData(input: StaffInput, methodOverride?: 'PUT'): FormData {
   if (input.position_id) form.append('position_id', String(input.position_id))
   if (input.hire_date) form.append('hire_date', input.hire_date)
   form.append('status', input.status)
+  form.append('create_login', input.create_login ? '1' : '0')
   for (const field of ORGANIZATION_FIELDS) form.append(field, input[field] ? String(input[field]) : '')
 
   if (methodOverride) form.append('_method', methodOverride)
@@ -141,9 +145,9 @@ export const staffService = {
 
   get: (id: number) => apiGetWithMeta<Staff>(`/staff/${id}`).then((r) => r.data),
 
-  /** Every active staff member matching a filter (e.g. a specific position) — for a select dropdown, mirrors every other module's listAll(). */
+  /** Every active employee (not Political Party candidates / agents) matching a filter (e.g. a specific position) — for a select dropdown, mirrors every other module's listAll(). */
   async listAll(filter: Record<string, string | number> = {}, options: { excludeResigned?: boolean } = {}): Promise<Staff[]> {
-    const params: Record<string, unknown> = { per_page: 200, filter: { status: 'active', ...filter } }
+    const params: Record<string, unknown> = { per_page: 200, employees_only: 1, filter: { status: 'active', ...filter } }
     if (options.excludeResigned) params.exclude_resigned = 1
     const result = await apiGetWithMeta<Staff[]>('/staff', { params })
     return result.data
@@ -156,7 +160,10 @@ export const staffService = {
 
   // File uploads can't ride a native PUT — same `_method` override trick as
   // studentsService.update().
-  update: (id: number, input: StaffInput) => apiPost<Staff>(`/staff/${id}`, toFormData(input, 'PUT')),
+  async update(id: number, input: StaffInput): Promise<StaffCreated> {
+    const result = await apiPostWithMeta<Staff>(`/staff/${id}`, toFormData(input, 'PUT'))
+    return { staff: result.data, temporaryPassword: (result.meta?.temporary_password as string) ?? null }
+  },
   /** Only the signature (Staff list > Signature); every other field stays as it is. */
   uploadSignature: (id: number, file: File) => {
     const form = new FormData()

@@ -29,6 +29,7 @@ class StorePositionRequest extends FormRequest
 
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', Rule::in([Position::STATUS_ACTIVE, Position::STATUS_INACTIVE])],
+            'party_role' => ['nullable', Rule::in(Position::PARTY_ROLES)],
         ];
     }
 }

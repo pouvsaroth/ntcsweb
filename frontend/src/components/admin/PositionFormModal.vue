@@ -7,7 +7,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { positionsService, type Position } from '@/services/positions'
+import { positionsService, type PartyRole, type Position } from '@/services/positions'
 import { rolesService, type Role } from '@/services/roles'
 import { ApiRequestError } from '@/types/api'
 
@@ -28,6 +28,7 @@ const form = reactive({
   role_id: '',
   description: '',
   status: 'active' as 'active' | 'inactive',
+  party_role: '' as PartyRole | '',
 })
 
 const roles = ref<Role[]>([])
@@ -38,6 +39,12 @@ const submitting = ref(false)
 const statusOptions = computed(() => [
   { value: 'active', label: t('admin.positions.statusActive') },
   { value: 'inactive', label: t('admin.positions.statusInactive') },
+])
+
+const partyRoleOptions = computed(() => [
+  { value: '', label: t('admin.positions.forEmployee') },
+  { value: 'candidate', label: t('admin.positions.forCandidate') },
+  { value: 'agent', label: t('admin.positions.forAgent') },
 ])
 
 const roleOptions = computed(() => roles.value.map((role) => ({ value: String(role.id), label: role.name })))
@@ -55,6 +62,7 @@ watch(
     form.role_id = props.position?.role ? String(props.position.role.id) : ''
     form.description = props.position?.description ?? ''
     form.status = props.position?.status ?? 'active'
+    form.party_role = props.position?.party_role ?? ''
     errors.value = {}
     generalError.value = null
   },
@@ -67,7 +75,7 @@ async function submit() {
   generalError.value = null
 
   try {
-    const input = { ...form, role_id: Number(form.role_id) }
+    const input = { ...form, role_id: Number(form.role_id), party_role: form.party_role || null }
 
     if (isEditing.value) {
       await positionsService.update(props.position!.id, input)
@@ -116,6 +124,11 @@ async function submit() {
           rows="3"
           class="block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
         />
+      </div>
+
+      <div>
+        <BaseSelect v-model="form.party_role" :options="partyRoleOptions" :label="t('admin.positions.forWho')" :error="errors.party_role?.[0]" />
+        <p v-if="form.party_role" class="mt-1.5 text-xs text-neutral-500">{{ t('admin.positions.forPartyHint') }}</p>
       </div>
 
       <BaseSelect v-model="form.status" :options="statusOptions" :label="t('admin.positions.status')" />

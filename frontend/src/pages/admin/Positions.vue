@@ -73,6 +73,10 @@ onMounted(() => fetch())
       :loading="loading"
       :empty-message="t('admin.positions.emptyMessage')"
     >
+      <template #cell-name="{ row }">
+        {{ row.name }}
+        <BaseBadge v-if="row.party_role" variant="neutral" class="ml-2">{{ t(row.party_role === 'candidate' ? 'admin.positions.forCandidate' : 'admin.positions.forAgent') }}</BaseBadge>
+      </template>
       <template #cell-role="{ row }">{{ row.role?.name ?? '—' }}</template>
       <template #cell-staff_count="{ row }">{{ row.staff_count ?? 0 }}</template>
       <template #cell-status="{ row }">

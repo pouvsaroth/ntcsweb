@@ -51,12 +51,14 @@ class StoreStaffRequest extends FormRequest
             // Same shape as Student's photo upload — see StoreStudentRequest.
             'national_id_photo' => ['nullable', 'image', 'mimes:jpeg,png,webp,gif', 'max:10240'],
 
-            // Required, not email: this is what the auto-provisioned login
-            // account (see StaffController::store()) is keyed on — a school
-            // may have no email on file for a staff member, but always has a
-            // phone number.
-            'phone' => ['required', 'string', 'max:32', UniqueAccountIdentity::phone()],
-            'email' => ['nullable', 'email:rfc', 'max:255', UniqueAccountIdentity::email()],
+            // "Create login": on unless sent as off. The phone is the login's
+            // sign-in (see StaffController::store()), so it is only required,
+            // and only has to be unused, when a login is made.
+            'create_login' => ['sometimes', 'boolean'],
+            'phone' => $this->createsLogin()
+                ? ['required', 'string', 'max:32', UniqueAccountIdentity::phone()]
+                : ['nullable', 'string', 'max:32'],
+            'email' => ['nullable', 'email:rfc', 'max:255', ...($this->createsLogin() ? [UniqueAccountIdentity::email()] : [])],
 
             // Structured to match the legacy system's address shape — see
             // the restructuring migration for the full field-by-field
@@ -78,6 +80,11 @@ class StoreStaffRequest extends FormRequest
 
             ...$this->organizationRules(),
         ];
+    }
+
+    public function createsLogin(): bool
+    {
+        return $this->boolean('create_login', true);
     }
 
     public function withValidator(Validator $validator): void

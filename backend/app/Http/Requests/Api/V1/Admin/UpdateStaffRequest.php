@@ -7,6 +7,7 @@ namespace App\Http\Requests\Api\V1\Admin;
 use App\Http\Requests\Api\V1\Admin\Concerns\ValidatesStaffOrganization;
 use App\Models\Staff;
 use App\Policies\StaffPolicy;
+use App\Rules\UniqueAccountIdentity;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -68,8 +69,15 @@ class UpdateStaffRequest extends FormRequest
             // that doesn't touch the photo shouldn't have to re-upload it).
             'national_id_photo' => ['sometimes', 'image', 'mimes:jpeg,png,webp,gif', 'max:10240'],
 
-            'phone' => ['sometimes', 'required', 'string', 'max:32'],
-            'email' => ['nullable', 'email:rfc', 'max:255'],
+            // Someone without a login may have no phone; ticking "Create
+            // login" for them needs one no other account uses.
+            'create_login' => ['sometimes', 'boolean'],
+            'phone' => match (true) {
+                $this->createsLogin() => ['required', 'string', 'max:32', UniqueAccountIdentity::phone()],
+                $this->staffMember()->user_id !== null => ['sometimes', 'required', 'string', 'max:32'],
+                default => ['nullable', 'string', 'max:32'],
+            },
+            'email' => ['nullable', 'email:rfc', 'max:255', ...($this->createsLogin() ? [UniqueAccountIdentity::email()] : [])],
 
             'house_no' => ['nullable', 'string', 'max:10'],
             'street_no' => ['nullable', 'string', 'max:10'],
@@ -87,6 +95,20 @@ class UpdateStaffRequest extends FormRequest
 
             ...$this->organizationRules(),
         ];
+    }
+
+    /** "Create login" ticked for someone who has none yet. */
+    public function createsLogin(): bool
+    {
+        return $this->boolean('create_login') && $this->staffMember()->user_id === null;
+    }
+
+    private function staffMember(): Staff
+    {
+        /** @var Staff $staff */
+        $staff = $this->route('staff');
+
+        return $staff;
     }
 
     public function withValidator(Validator $validator): void

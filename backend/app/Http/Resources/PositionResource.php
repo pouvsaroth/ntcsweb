@@ -20,6 +20,8 @@ class PositionResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'status' => $this->status,
+            // null = employee; candidate | agent = a Political Party person.
+            'party_role' => $this->party_role,
             'role' => new RoleResource($this->whenLoaded('role')),
             'staff_count' => $this->whenCounted('staff'),
             'created_at' => $this->created_at?->toIso8601String(),

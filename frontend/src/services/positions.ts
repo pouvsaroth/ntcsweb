@@ -2,11 +2,16 @@ import { apiDelete, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
+/** A Political Party position: its people are in HRM > Staff but are not employees. */
+export type PartyRole = 'candidate' | 'agent'
+
 export interface Position {
   id: number
   name: string
   description: string | null
   status: 'active' | 'inactive'
+  /** null = employees. */
+  party_role: PartyRole | null
   role: { id: number; name: string; slug: string } | null
   staff_count?: number
   created_at: string
@@ -17,6 +22,7 @@ export interface PositionInput {
   role_id: number
   description: string
   status: 'active' | 'inactive'
+  party_role: PartyRole | null
 }
 
 export const positionsService = {

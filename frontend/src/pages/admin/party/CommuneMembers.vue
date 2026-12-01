@@ -24,10 +24,11 @@ import { formatDate } from '@/utils/date'
 import { genderLabel } from '@/utils/gender'
 
 /**
- * Political Party > Commune members: each commune's full members
- * (ពេញសិទ្ធិ) and reserve members (បម្រុង) for an election year, picked
- * from HRM staff. Pick a commune to see its lists in order and how the full
- * members compare with its council seats (a warning only).
+ * Political Party > Candidates & Agents, Candidates: each commune's full
+ * (ពេញសិទ្ធិ) and reserve (បម្រុង) candidates for an election year: new
+ * people, or picked from HRM staff. Pick a commune to see its lists in
+ * order and how the full candidates compare with its council seats (a
+ * warning only).
  */
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -94,13 +95,18 @@ const placeText = (row: CommuneMember) =>
     .join(' · ')
 const villageText = (row: CommuneMember) => (row.staff?.village ? `${row.staff.village.name_km} (${row.staff.village.name_latin})` : '')
 
+/** The address written on the list, else the staff record's village. */
+const addressText = (row: CommuneMember) => row.address || villageText(row)
+
 const columns = computed(() => [
   { key: 'no', label: t('admin.communeMembers.no') },
   { key: 'name', label: t('admin.communeMembers.name') },
   { key: 'gender', label: t('admin.communeMembers.genderBirth') },
   { key: 'national_id', label: t('admin.communeMembers.idCard') },
   { key: 'phone', label: t('admin.communeMembers.phone') },
-  { key: 'village', label: t('admin.communeMembers.village') },
+  { key: 'village', label: t('admin.communeMembers.address') },
+  { key: 'office_code', label: t('admin.communeMembers.office') },
+  { key: 'education', label: t('admin.communeMembers.education') },
   ...(place.value.commune_id ? [] : [{ key: 'commune', label: t('admin.partyLocations.levels.commune') }]),
   ...(canManage.value ? [{ key: 'actions', label: '', align: 'text-right' }] : []),
 ])
@@ -206,7 +212,10 @@ onMounted(async () => {
               <p class="text-xs text-neutral-500">{{ row.staff?.employee_code }}<template v-if="row.staff?.other_name"> · {{ row.staff.other_name }}</template></p>
               <p class="mt-1 text-xs text-neutral-600">{{ genderLabel(row.staff?.gender) }}<template v-if="row.staff?.date_of_birth"> · {{ formatDate(row.staff.date_of_birth) }}</template><template v-if="row.staff?.phone"> · {{ row.staff.phone }}</template></p>
               <p v-if="row.staff?.national_id" class="text-xs text-neutral-600">{{ t('admin.communeMembers.idCard') }}: {{ row.staff.national_id }}</p>
-              <p v-if="villageText(row)" class="text-xs text-neutral-500">{{ villageText(row) }}</p>
+              <p v-if="addressText(row)" class="text-xs text-neutral-500">{{ addressText(row) }}</p>
+              <p v-if="row.office_code" class="text-xs text-neutral-600">{{ t('admin.communeMembers.office') }}: {{ row.office_code }}</p>
+              <p v-if="row.education" class="text-xs text-neutral-600">{{ t('admin.communeMembers.education') }}: {{ row.education }}</p>
+              <p v-if="row.remark" class="text-xs text-neutral-500">{{ t('admin.communeMembers.remark') }}: {{ row.remark }}</p>
               <p v-if="!place.commune_id" class="text-xs text-neutral-500">{{ placeText(row) }}</p>
             </div>
             <div class="text-right">
@@ -245,7 +254,12 @@ onMounted(async () => {
       </template>
       <template #cell-national_id="{ row }"><span class="tabular-nums">{{ row.staff?.national_id ?? '—' }}</span></template>
       <template #cell-phone="{ row }"><span class="whitespace-nowrap tabular-nums">{{ row.staff?.phone ?? '—' }}</span></template>
-      <template #cell-village="{ row }"><span class="text-sm text-neutral-700">{{ villageText(row) || '—' }}</span></template>
+      <template #cell-village="{ row }"><span class="text-sm text-neutral-700">{{ addressText(row) || '—' }}</span></template>
+      <template #cell-office_code="{ row }"><span class="tabular-nums">{{ row.office_code ?? '—' }}</span></template>
+      <template #cell-education="{ row }">
+        <p>{{ row.education ?? '—' }}</p>
+        <p v-if="row.remark" class="max-w-48 whitespace-normal text-xs text-neutral-500">{{ row.remark }}</p>
+      </template>
       <template #cell-commune="{ row }"><span class="block min-w-40 max-w-xs whitespace-normal text-sm text-neutral-700">{{ placeText(row) }}</span></template>
       <template #cell-actions="{ row }">
         <div class="flex items-center justify-end gap-3">

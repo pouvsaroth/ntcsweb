@@ -64,7 +64,7 @@ class InquiryController extends Controller
     {
         $this->authorize('viewAny', Inquiry::class);
 
-        $staff = Staff::query()->active()->orderBy('first_name')->orderBy('last_name')
+        $staff = Staff::query()->employees()->active()->orderBy('first_name')->orderBy('last_name')
             ->get(['id', 'first_name', 'last_name', 'employee_code'])
             ->map(fn (Staff $s) => ['id' => $s->id, 'name' => $s->fullName(), 'employee_code' => $s->employee_code]);
 

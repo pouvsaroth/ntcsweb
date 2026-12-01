@@ -62,6 +62,7 @@ final class PayrollCalculator
         $rate = $this->rules->khrPerUsd($to->toDateString());
 
         $staff = Staff::query()
+            ->employees()
             ->whereIn('status', Staff::STATUSES_WORKING)
             ->where(fn ($q) => $q->whereNull('hire_date')->orWhereDate('hire_date', '<=', $to->toDateString()))
             ->orderBy('employee_code')

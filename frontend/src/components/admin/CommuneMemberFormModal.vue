@@ -9,27 +9,49 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import SearchableSelect from '@/components/ui/SearchableSelect.vue'
-import { communeMembersService, type CommuneMember, type MemberRole, type MemberStaffOption } from '@/services/communeMembers'
+import { communeMembersService, type CommuneMember, type CommuneMemberInput, type MemberRole, type MemberStaffOption } from '@/services/communeMembers'
 import type { PlacePick } from '@/services/partyBranches'
+import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 
 /**
- * Political Party > Commune members: put a staff member on a commune's full
- * or reserve list. Their details come from HRM > Staff. No. empty = the end
- * of the list; a No. already used moves the others down.
+ * Candidates & Agents, Candidates: put someone on a commune's full or
+ * reserve list. Either a new person (kept in HRM > Staff with the Candidate
+ * position; a login only when ticked, with their phone number) or someone
+ * already in Staff. An employee's own details are changed in HRM > Staff;
+ * a candidate's can be changed here. No. empty = the end of the list; a
+ * No. already used moves the others down.
  */
 const props = defineProps<{ modelValue: boolean; member?: CommuneMember | null; year: number; place: PlacePick }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
 
 const { t } = useI18n()
+const auth = useAuthStore()
 
-const form = reactive({ election_year: '', staff_id: '', role: 'full' as MemberRole, position: '', remark: '' })
+const form = reactive({ election_year: '', staff_id: '', role: 'full' as MemberRole, position: '', address: '', office_code: '', education: '', remark: '' })
+const person = reactive({ first_name: '', last_name: '', gender: 'male', date_of_birth: '', national_id: '', phone: '', create_login: false })
+/** Adding: a new person or someone from Staff. */
+const source = ref<'new' | 'staff'>('new')
 const place = ref<PlacePick>({ province_id: '', district_id: '', commune_id: '', village_id: '' })
 const staff = ref<MemberStaffOption[]>([])
 const errors = ref<Record<string, string[]>>({})
 const saveError = ref<string | null>(null)
 const saving = ref(false)
+/** After a login was made: whose, and the first password (shown once). */
+const login = ref<{ name: string; password: string } | null>(null)
 
+/** Editing a candidate / agent (not an employee): their details are on this form. */
+const editsPerson = computed(() => !!props.member?.staff?.party_role)
+const showPerson = computed(() => (props.member ? editsPerson.value : source.value === 'new'))
+const hasLogin = computed(() => !!props.member?.staff?.has_login)
+/** A login is a staff account, so it takes the same permission as Add Staff. */
+const canCreateLogin = computed(() => !hasLogin.value && auth.can('staff.create'))
+
+const sources = computed(() => (['new', 'staff'] as const).map((value) => ({ value, label: t(value === 'new' ? 'admin.communeMembers.newPerson' : 'admin.communeMembers.pickStaff') })))
+const genderOptions = computed(() => [
+  { value: 'male', label: t('common.genderMale') },
+  { value: 'female', label: t('common.genderFemale') },
+])
 const roleOptions = computed(() => (['full', 'reserve'] as const).map((value) => ({ value, label: t(`admin.communeMembers.roles.${value}`) })))
 const staffOptions = computed(() =>
   staff.value.map((s) => {
@@ -38,8 +60,11 @@ const staffOptions = computed(() =>
     return { value: String(s.id), label: `${s.name}${s.employee_code ? ` · ${s.employee_code}` : ''}${where}` }
   }),
 )
-const picked = computed(() => staff.value.find((s) => String(s.id) === form.staff_id) ?? null)
+const picked = computed(() => (showPerson.value ? null : (staff.value.find((s) => String(s.id) === form.staff_id) ?? null)))
 const takenElsewhere = computed(() => (picked.value?.taken && picked.value.taken.member_id !== props.member?.id ? picked.value.taken : null))
+const ready = computed(
+  () => !!place.value.commune_id && !!form.election_year && (showPerson.value ? !!person.first_name.trim() && !!person.last_name.trim() : !!form.staff_id && !takenElsewhere.value),
+)
 
 async function loadStaff() {
   staff.value = await communeMembersService.staffOptions(Number(form.election_year) || props.year).catch(() => [])
@@ -55,13 +80,27 @@ watch(
       staff_id: m?.staff ? String(m.staff.id) : '',
       role: m?.role ?? 'full',
       position: m ? String(m.position) : '',
+      address: m?.address ?? '',
+      office_code: m?.office_code ?? '',
+      education: m?.education ?? '',
       remark: m?.remark ?? '',
     })
+    Object.assign(person, {
+      first_name: m?.staff?.first_name ?? '',
+      last_name: m?.staff?.last_name ?? '',
+      gender: m ? (m.staff?.gender ?? '') : 'male',
+      date_of_birth: m?.staff?.date_of_birth ?? '',
+      national_id: m?.staff?.national_id ?? '',
+      phone: m?.staff?.phone ?? '',
+      create_login: false,
+    })
+    source.value = 'new'
     place.value = m
       ? { province_id: String(m.province?.id ?? ''), district_id: String(m.district?.id ?? ''), commune_id: String(m.commune?.id ?? ''), village_id: '' }
       : { ...props.place, village_id: '' }
     errors.value = {}
     saveError.value = null
+    login.value = null
     void loadStaff()
   },
   { immediate: true },
@@ -82,22 +121,38 @@ async function save() {
   saving.value = true
   errors.value = {}
   saveError.value = null
-  const input = {
+  const input: CommuneMemberInput = {
     election_year: Number(form.election_year),
     commune_id: Number(place.value.commune_id),
-    staff_id: Number(form.staff_id),
     role: form.role,
     position: form.position === '' ? null : Number(form.position),
+    address: form.address.trim() || null,
+    office_code: form.office_code.trim() || null,
+    education: form.education.trim() || null,
     remark: form.remark.trim() || null,
   }
+  if (props.member || source.value === 'staff') input.staff_id = Number(form.staff_id)
+  if (showPerson.value) {
+    input.person = {
+      first_name: person.first_name.trim(),
+      last_name: person.last_name.trim(),
+      gender: person.gender || null,
+      date_of_birth: person.date_of_birth || null,
+      national_id: person.national_id.trim() || null,
+      phone: person.phone.trim() || null,
+      create_login: canCreateLogin.value && person.create_login,
+    }
+  }
   try {
-    if (props.member) await communeMembersService.update(props.member.id, input)
-    else await communeMembersService.create(input)
+    const password = await communeMembersService.save(props.member?.id ?? null, input)
     emit('saved')
-    emit('update:modelValue', false)
+    if (password) login.value = { name: `${person.first_name} ${person.last_name}`.trim(), password }
+    else emit('update:modelValue', false)
   } catch (e) {
-    if (e instanceof ApiRequestError && e.errors) errors.value = e.errors
-    else saveError.value = e instanceof ApiRequestError ? e.message : t('admin.communeMembers.saveFailed')
+    if (e instanceof ApiRequestError && e.errors) {
+      errors.value = e.errors
+      saveError.value = e.errors.person?.[0] ?? null
+    } else saveError.value = e instanceof ApiRequestError ? e.message : t('admin.communeMembers.saveFailed')
   } finally {
     saving.value = false
   }
@@ -105,25 +160,71 @@ async function save() {
 </script>
 
 <template>
-  <BaseModal :model-value="modelValue" :title="member ? t('admin.communeMembers.edit') : t('admin.communeMembers.add')" @update:model-value="emit('update:modelValue', $event)">
-    <form class="space-y-4" @submit.prevent="save">
+  <BaseModal :model-value="modelValue" size="lg" :title="member ? t('admin.communeMembers.edit') : t('admin.communeMembers.add')" @update:model-value="emit('update:modelValue', $event)">
+    <div v-if="login" class="space-y-3">
+      <BaseAlert variant="success">{{ t('admin.communeMembers.loginCreated', { name: login.name }) }}</BaseAlert>
+      <code class="block rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900">{{ login.password }}</code>
+    </div>
+
+    <form v-else class="space-y-4" @submit.prevent="save">
       <BaseAlert v-if="saveError" variant="danger">{{ saveError }}</BaseAlert>
-      <BaseInput v-model="form.election_year" type="number" required :label="t('admin.communeMembers.year')" :error="errors.election_year?.[0]" />
-      <SearchableSelect v-model="form.staff_id" :options="staffOptions" required :label="t('admin.communeMembers.staff')" :error="errors.staff_id?.[0]" />
-      <p class="-mt-2 text-xs text-neutral-500">{{ t('admin.communeMembers.staffHint') }}</p>
-      <BaseAlert v-if="takenElsewhere" variant="warning">{{ t('admin.communeMembers.takenWarning', { commune: takenElsewhere.commune?.name_latin ?? '' }) }}</BaseAlert>
-      <div class="grid gap-4 sm:grid-cols-3">
-        <PlaceSelects v-model="place" :depth="3" required :errors="{ commune_id: errors.commune_id?.[0] }" />
+
+      <div v-if="!member" class="grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1">
+        <button
+          v-for="option in sources"
+          :key="option.value"
+          type="button"
+          class="rounded-md px-3 py-1.5 text-sm font-medium"
+          :class="source === option.value ? 'bg-white text-primary-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'"
+          :aria-pressed="source === option.value"
+          @click="source = option.value"
+        >
+          {{ option.label }}
+        </button>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2">
+
+      <template v-if="showPerson">
+        <p v-if="!member" class="text-xs text-neutral-500">{{ t('admin.communeMembers.newPersonHint') }}</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <BaseInput v-model="person.first_name" required :label="t('admin.communeMembers.firstName')" :error="errors['person.first_name']?.[0]" />
+          <BaseInput v-model="person.last_name" required :label="t('admin.communeMembers.lastName')" :error="errors['person.last_name']?.[0]" />
+          <BaseSelect v-model="person.gender" :options="genderOptions" :label="t('admin.communeMembers.gender')" :error="errors['person.gender']?.[0]" />
+          <BaseInput v-model="person.date_of_birth" type="date" :label="t('admin.communeMembers.birthDate')" :error="errors['person.date_of_birth']?.[0]" />
+          <BaseInput v-model="person.national_id" :label="t('admin.communeMembers.idCard')" :error="errors['person.national_id']?.[0]" />
+          <BaseInput v-model="person.phone" :required="hasLogin || person.create_login" :label="t('admin.communeMembers.phone')" :error="errors['person.phone']?.[0]" />
+        </div>
+        <div v-if="canCreateLogin">
+          <label class="flex items-center gap-2 text-sm font-medium text-neutral-700">
+            <input v-model="person.create_login" type="checkbox" class="rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
+            {{ t('admin.staff.createLogin') }}
+          </label>
+          <p class="mt-1 text-xs text-neutral-500">{{ person.create_login ? t('admin.staff.createLoginHint') : t('admin.staff.noLoginHint') }}</p>
+          <p v-if="person.create_login && !person.phone.trim()" class="mt-1 text-xs text-danger-600">{{ t('admin.communeMembers.loginNeedsPhone') }}</p>
+        </div>
+      </template>
+      <template v-else>
+        <SearchableSelect v-model="form.staff_id" :options="staffOptions" required :label="t('admin.communeMembers.staff')" :error="errors.staff_id?.[0]" />
+        <p class="-mt-2 text-xs text-neutral-500">{{ t('admin.communeMembers.staffHint') }}</p>
+        <BaseAlert v-if="takenElsewhere" variant="warning">{{ t('admin.communeMembers.takenWarning', { commune: takenElsewhere.commune?.name_latin ?? '' }) }}</BaseAlert>
+      </template>
+
+      <div class="grid gap-4 border-t border-neutral-200 pt-4 sm:grid-cols-3">
+        <PlaceSelects v-model="place" :depth="3" required :errors="{ commune_id: errors.commune_id?.[0] }" />
+        <BaseInput v-model="form.election_year" type="number" required :label="t('admin.communeMembers.year')" :error="errors.election_year?.[0]" />
         <BaseSelect v-model="form.role" :options="roleOptions" required :label="t('admin.communeMembers.type')" :error="errors.role?.[0]" />
         <BaseInput v-model="form.position" type="number" min="1" :label="t('admin.communeMembers.no')" :placeholder="t('admin.communeMembers.noHint')" :error="errors.position?.[0]" />
       </div>
-      <BaseInput v-model="form.remark" :label="t('admin.communeMembers.remark')" :error="errors.remark?.[0]" />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <BaseInput v-model="form.address" :label="t('admin.communeMembers.address')" :error="errors.address?.[0]" />
+        <BaseInput v-model="form.office_code" :label="t('admin.communeMembers.office')" :error="errors.office_code?.[0]" />
+        <BaseInput v-model="form.education" :label="t('admin.communeMembers.education')" :error="errors.education?.[0]" />
+        <BaseInput v-model="form.remark" :label="t('admin.communeMembers.remark')" :error="errors.remark?.[0]" />
+      </div>
     </form>
+
     <template #footer>
       <BaseButton variant="outline" @click="emit('update:modelValue', false)">{{ t('common.close') }}</BaseButton>
-      <BaseButton :loading="saving" :disabled="!form.staff_id || !place.commune_id || !form.election_year || !!takenElsewhere" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
+      <BaseButton v-if="!login" :loading="saving" :disabled="!ready || (showPerson && person.create_login && !person.phone.trim())" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
     </template>
   </BaseModal>
 </template>

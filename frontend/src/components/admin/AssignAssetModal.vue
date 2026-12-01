@@ -55,11 +55,11 @@ watch(
     loadingOptions.value = true
     try {
       const [staffResult, studentResult] = await Promise.all([
-        staffService.list({ page: 1, per_page: 200 }).catch(() => ({ data: [] })),
+        staffService.listAll({ status: 'active,probation,on_leave' }).catch(() => []),
         studentsService.list({ page: 1, per_page: 200 }).catch(() => ({ data: [] })),
       ])
       // Either list may be refused (no Staff or Students access): assign to whom they can see.
-      staffOptions.value = staffResult.data
+      staffOptions.value = staffResult
       studentOptions.value = studentResult.data
     } finally {
       loadingOptions.value = false

@@ -41,6 +41,7 @@ final class ProjectController extends Controller
         $this->authorize('viewAny', Project::class);
 
         $assignees = Staff::query()
+            ->employees()
             ->where('status', Staff::STATUS_ACTIVE)
             ->whereNotNull('user_id')
             ->orderBy('first_name')

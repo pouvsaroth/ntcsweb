@@ -30,6 +30,7 @@ final class OrganizationChartController extends Controller
             'departments' => Department::query()->where('is_active', true)->orderBy('code')->get(['id', 'branch_id', 'code', 'name']),
             'teams' => Team::query()->where('is_active', true)->orderBy('code')->get(['id', 'department_id', 'code', 'name']),
             'staff' => Staff::query()
+                ->employees()
                 ->with('position:id,name')
                 ->whereIn('status', Staff::STATUSES_WORKING)
                 ->orderBy('first_name')

@@ -33,6 +33,7 @@ final class StaffSalaryController extends Controller
 
         $staff = ApiQuery::for(
             Staff::query()
+                ->employees()
                 ->whereIn('status', Staff::STATUSES_WORKING)
                 ->with(['position', 'department'])
                 // "Not set yet" first is the useful view while setting up.

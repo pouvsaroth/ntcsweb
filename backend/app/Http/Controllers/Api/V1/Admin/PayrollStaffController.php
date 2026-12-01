@@ -35,7 +35,7 @@ final class PayrollStaffController extends Controller
     {
         $this->authorize('viewAny', PayrollSetting::class);
 
-        $staff = ApiQuery::for(Staff::query()->whereIn('status', Staff::STATUSES_WORKING), $request)
+        $staff = ApiQuery::for(Staff::query()->employees()->whereIn('status', Staff::STATUSES_WORKING), $request)
             ->searchable('first_name', 'last_name', 'employee_code')
             ->sortable(['employee_code', 'first_name'], default: 'employee_code')
             ->maxPerPage(100)
@@ -77,6 +77,7 @@ final class PayrollStaffController extends Controller
         [$from, $to] = $this->period($request);
 
         $staff = Staff::query()
+            ->employees()
             ->whereIn('status', Staff::STATUSES_WORKING)
             ->whereHas('overtimeRequests', fn ($q) => $q->where('status', OvertimeRequest::STATUS_APPROVED)->whereDate('date', '>=', $from->toDateString())->whereDate('date', '<=', $to->toDateString()))
             ->orderBy('employee_code')
@@ -95,7 +96,7 @@ final class PayrollStaffController extends Controller
         $this->authorize('viewAny', PayrollSetting::class);
         [$from, $to] = $this->period($request);
 
-        $staff = Staff::query()->whereIn('status', Staff::STATUSES_WORKING)->orderBy('employee_code')->get();
+        $staff = Staff::query()->employees()->whereIn('status', Staff::STATUSES_WORKING)->orderBy('employee_code')->get();
         $rows = $this->attendance->deductions($staff, $from, $to);
 
         // Only who has something to deduct (or something that would be, with a salary).

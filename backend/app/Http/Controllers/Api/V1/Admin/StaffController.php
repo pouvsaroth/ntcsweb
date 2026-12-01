@@ -15,6 +15,7 @@ use App\Models\Staff;
 use App\Models\StaffStatusHistory;
 use App\Policies\StaffPolicy;
 use App\Services\Academic\StaffIdGenerator;
+use App\Services\Auth\StaffLoginCreator;
 use App\Services\Auth\UserProvisioningService;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditLogger;
@@ -45,6 +46,7 @@ final class StaffController extends Controller
     public function __construct(
         private readonly TenantContext $context,
         private readonly UserProvisioningService $provisioning,
+        private readonly StaffLoginCreator $logins,
         private readonly StaffIdGenerator $staffIdGenerator,
         private readonly AuditLogger $audit,
     ) {}
@@ -56,6 +58,10 @@ final class StaffController extends Controller
         $query = Staff::query()->with(self::RELATIONS);
         if (StaffPolicy::ownProfileOnly($request->user())) {
             $query->where('user_id', $request->user()->id);
+        }
+        // Staff pickers: without Political Party people (see Staff::scopeEmployees()).
+        if ($request->boolean('employees_only')) {
+            $query->employees();
         }
         // Class form pickers: leave out anyone who has resigned.
         if ($request->boolean('exclude_resigned')) {
@@ -76,6 +82,7 @@ final class StaffController extends Controller
      * request never carries one (see StoreStaffRequest's docblock). This is
      * what makes "select Position = Accountant" the only way to end up with
      * the Accountant role: there is no other input this method reads.
+     * With "Create login" off, no account is made at all.
      */
     public function store(StoreStaffRequest $request): JsonResponse
     {
@@ -84,14 +91,14 @@ final class StaffController extends Controller
         [$staff, $temporaryPassword] = DB::transaction(function () use ($request, $fullName) {
             $position = Position::query()->with('role')->findOrFail($request->validated('position_id'));
 
-            $provisioned = $this->provisioning->provision([
+            $provisioned = ! $request->createsLogin() ? null : $this->provisioning->provision([
                 'name' => $fullName,
                 'email' => $request->validated('email'),
                 'phone' => $request->validated('phone'),
             ], $position->role);
 
             $staff = Staff::query()->create([
-                ...$request->safe()->except(['photo', 'national_id_photo', 'signature']),
+                ...$request->safe()->except(['photo', 'national_id_photo', 'signature', 'create_login']),
                 'employee_code' => $this->staffIdGenerator->next($this->context->getOrFail()),
             ]);
 
@@ -99,7 +106,7 @@ final class StaffController extends Controller
             // via forceFill exactly like `user_id`, never through mass
             // assignment, since none of these may ever be client-supplied.
             $staff->forceFill([
-                'user_id' => $provisioned['user']->id,
+                'user_id' => $provisioned['user']->id ?? null,
                 'photo_path' => $request->hasFile('photo') ? $this->storeFile($request, 'photo') : null,
                 'national_id_photo_path' => $request->hasFile('national_id_photo')
                     ? $this->storeFile($request, 'national_id_photo')
@@ -108,7 +115,7 @@ final class StaffController extends Controller
                 'profile_color' => $this->profileColorFor($fullName),
             ])->save();
 
-            return [$staff, $provisioned['temporary_password']];
+            return [$staff, $provisioned['temporary_password'] ?? null];
         });
 
         return ApiResponse::success(
@@ -143,10 +150,13 @@ final class StaffController extends Controller
             : null;
         $newSignaturePath = $request->hasFile('signature') ? $this->storeFile($request, 'signature') : null;
 
-        DB::transaction(function () use ($request, $staff, $newPhotoPath, $newNationalIdPhotoPath, $newSignaturePath) {
+        $createsLogin = $request->createsLogin();
+
+        // Both connections: the staff row is the school's, a new login is central.
+        $temporaryPassword = DB::transaction(fn () => DB::connection('tenant')->transaction(function () use ($request, $staff, $createsLogin, $newPhotoPath, $newNationalIdPhotoPath, $newSignaturePath) {
             $previousPositionId = $staff->position_id;
 
-            $staff->update($request->safe()->except(['photo', 'national_id_photo', 'signature']));
+            $staff->update($request->safe()->except(['photo', 'national_id_photo', 'signature', 'create_login']));
 
             // Excluded from Fillable (see the Staff class docblock) — same
             // forceFill treatment as store(); only touched when a new file
@@ -183,7 +193,9 @@ final class StaffController extends Controller
                     );
                 }
             }
-        });
+
+            return $createsLogin ? $this->logins->create($staff->unsetRelation('position')) : null;
+        }));
 
         // Only removed once the new path is safely persisted — see
         // StudentController::update() for why this ordering matters.
@@ -199,7 +211,10 @@ final class StaffController extends Controller
             Storage::disk('public')->delete($previousSignaturePath);
         }
 
-        return ApiResponse::success(new StaffResource($staff->fresh(self::RELATIONS)));
+        return ApiResponse::success(
+            new StaffResource($staff->fresh(self::RELATIONS)),
+            meta: $temporaryPassword !== null ? ['temporary_password' => $temporaryPassword] : [],
+        );
     }
 
     /**
