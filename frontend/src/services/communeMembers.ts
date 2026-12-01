@@ -98,10 +98,65 @@ export interface MemberStaffOption {
   taken: { member_id: number; role: MemberRole | null; commune: PlaceBrief | null } | null
 }
 
+export interface MemberImportProblem {
+  sheet: string
+  row: number
+  message: string
+}
+
+/** Who a row of the file may be: someone in Staff (`staff:5`), or a candidate in the same file (`row:1-9`). */
+export type MemberImportOption =
+  | {
+      value: string
+      kind: 'staff'
+      name: string
+      employee_code: string | null
+      date_of_birth: string | null
+      phone: string | null
+      position: string | null
+      /** Where they already are on this list that year. */
+      on: { commune: PlaceBrief | null; role: MemberRole | null } | null
+    }
+  | { value: string; kind: 'row'; name: string; sheet: string; row: number }
+
+export interface MemberImportRow {
+  key: string
+  sheet: string
+  row: number
+  list: 'candidate' | 'agent'
+  role: MemberRole | null
+  name: string
+  gender: string | null
+  date_of_birth: string | null
+  phone: string | null
+  papers: string[]
+  commune: PlaceBrief | null
+  /** Found by employee code: nothing to choose. */
+  fixed: boolean
+  options: MemberImportOption[]
+  /** The suggested option or 'new'; null = somebody has to choose. */
+  choice: string | null
+  /** The same name earlier on this list in the file. */
+  repeats: { sheet: string; row: number } | null
+}
+
+export interface MemberImportPreview {
+  token: string
+  rows: MemberImportRow[]
+  seats: { commune: PlaceBrief | null; seats: number; current: number | null }[]
+  unknown_seats: string[]
+  can_save_seats: boolean
+  problems: MemberImportProblem[]
+}
+
 export interface MemberImportResult {
   added: number
   moved: number
-  problems: { sheet: string; row: number; message: string }[]
+  updated: number
+  agents: number
+  new_staff: number
+  seats: number
+  problems: MemberImportProblem[]
 }
 
 /** The year, place picks and role go as plain query params. */
@@ -126,10 +181,21 @@ export const communeMembersService = {
   },
   remove: (id: number) => apiDelete(`/commune-members/${id}`),
   template: () => apiDownload('/commune-members/template', 'commune-members-template.xlsx'),
-  importFile(year: number, file: File) {
+  /** What the file would save; saves nothing. */
+  previewImport(year: number, file: File) {
     const form = new FormData()
     form.append('election_year', String(year))
     form.append('file', file)
+    return apiPost<MemberImportPreview>('/commune-members/import/preview', form)
+  },
+  /** Saves a previewed file. `choices`: row key => the person picked. */
+  importFile(year: number, file: File, token: string, choices: Record<string, string>, saveSeats: boolean) {
+    const form = new FormData()
+    form.append('election_year', String(year))
+    form.append('file', file)
+    form.append('token', token)
+    form.append('choices', JSON.stringify(choices))
+    form.append('save_seats', saveSeats ? '1' : '0')
     return apiPost<MemberImportResult>('/commune-members/import', form)
   },
 }

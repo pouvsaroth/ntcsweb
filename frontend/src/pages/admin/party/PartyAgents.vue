@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CommuneMemberFormModal from '@/components/admin/CommuneMemberFormModal.vue'
+import CommuneMemberImportModal from '@/components/admin/CommuneMemberImportModal.vue'
 import PartyPapersBadge from '@/components/admin/PartyPapersBadge.vue'
 import PartyPapersModal from '@/components/admin/PartyPapersModal.vue'
 import PlaceSelects from '@/components/admin/PlaceSelects.vue'
@@ -37,6 +38,7 @@ const confirmDialog = useConfirmDialogStore()
 const canCreate = computed(() => auth.can('commune-members.create'))
 const canUpdate = computed(() => auth.can('commune-members.update'))
 const canDelete = computed(() => auth.can('commune-members.delete'))
+const canImport = computed(() => canCreate.value && canUpdate.value)
 
 const summary = ref<AgentSummary | null>(null)
 const { items, meta, loading, error, setPage, setSearch, setFilter, fetch } = usePaginatedResource<PartyAgent>(async (query) => {
@@ -117,6 +119,12 @@ function openPapers(agent: PartyAgent) {
   papersOpen.value = true
 }
 
+const importOpen = ref(false)
+function onImported(importedYear: number) {
+  if (importedYear !== year.value) onYear(String(importedYear))
+  reload()
+}
+
 const formOpen = ref(false)
 const editing = ref<PartyAgent | null>(null)
 function open(agent: PartyAgent | null) {
@@ -150,7 +158,10 @@ onMounted(async () => {
         <h1 class="text-xl font-semibold text-neutral-900">{{ t('admin.partyAgents.title') }}</h1>
         <p class="mt-1 text-sm text-neutral-500">{{ t('admin.partyAgents.subtitle') }}</p>
       </div>
-      <BaseButton v-if="canCreate" @click="open(null)">{{ t('admin.partyAgents.add') }}</BaseButton>
+      <div class="flex flex-wrap gap-2">
+        <BaseButton v-if="canImport" variant="outline" @click="importOpen = true">{{ t('admin.communeMembers.import') }}</BaseButton>
+        <BaseButton v-if="canCreate" @click="open(null)">{{ t('admin.partyAgents.add') }}</BaseButton>
+      </div>
     </div>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -250,6 +261,7 @@ onMounted(async () => {
 
     <BasePagination v-if="meta" :meta="meta" sticky class="mt-4" @update:page="setPage" />
 
+    <CommuneMemberImportModal v-model="importOpen" :year="year" @imported="onImported" />
     <CommuneMemberFormModal v-model="formOpen" kind="agent" :member="editing" :year="year" :place="place" @saved="reload" />
     <PartyPapersModal v-model="papersOpen" :owner-id="papersOf?.id ?? null" :name="papersOf?.staff?.name ?? ''" :service="agentPapersService" :can-edit="canUpdate" @changed="fetch" />
   </div>

@@ -18,6 +18,9 @@ use Illuminate\Support\Collection;
  */
 final class PlaceMatcher
 {
+    /** The kinds of place written before a name. */
+    private const KINDS = '(?:រាជធានី|ខេត្ត|ខណ្ឌ|ស្រុក|ក្រុង|សង្កាត់|ឃុំ)';
+
     /** @var Collection<int, Province>|null */
     private ?Collection $provinces = null;
 
@@ -55,6 +58,74 @@ final class PlaceMatcher
         }
 
         return ['province_id' => $province->id, 'district_id' => $district->id, 'commune_id' => $commune->id, 'village_id' => $village?->id];
+    }
+
+    /**
+     * The commune a title ends with, like "…សង្កាត់ពញាពន់ ខណ្ឌព្រែកព្នៅ
+     * រាជធានីភ្នំពេញ" (Khmer names, with or without the kind of place, after
+     * an executive committee's name or not). Null unless exactly one fits.
+     *
+     * @return array{province_id: int, district_id: int, commune_id: int}|null
+     */
+    public function findInTitle(string $title): ?array
+    {
+        $this->provinces ??= Province::query()->get(['id', 'code', 'name_km', 'name_latin']);
+        $found = [];
+        foreach ($this->endings($this->provinces, $this->compact($title)) as [$province, $beforeProvince]) {
+            foreach ($this->endings($this->childrenOf(District::class, 'province_id', $province->id), $beforeProvince) as [$district, $beforeDistrict]) {
+                // The whole name must match: never a commune whose name only ends the same way.
+                $name = preg_replace('/^គណៈកម្មាធិការប្រតិបត្តិ/u', '', $beforeDistrict) ?? '';
+                foreach ($this->childrenOf(Commune::class, 'district_id', $district->id) as $commune) {
+                    if ($name !== '' && $this->bare((string) $commune->name_km) === $this->bare($name)) {
+                        $found[] = ['province_id' => $province->id, 'district_id' => $district->id, 'commune_id' => $commune->id];
+                    }
+                }
+            }
+        }
+
+        return count($found) === 1 ? $found[0] : null;
+    }
+
+    /** The district's commune with this Khmer name, with or without the kind of place; null unless exactly one fits. */
+    public function communeIn(int $districtId, string $name): ?int
+    {
+        $found = $this->childrenOf(Commune::class, 'district_id', $districtId)
+            ->filter(fn ($c) => $this->bare((string) $c->name_km) === $this->bare($name));
+
+        return $found->count() === 1 ? $found->first()->id : null;
+    }
+
+    /**
+     * The places the text ends with, each with the text before it.
+     *
+     * @param  Collection<int, mixed>  $places
+     * @return list<array{0: mixed, 1: string}>
+     */
+    private function endings(Collection $places, string $text): array
+    {
+        $found = [];
+        foreach ($places as $place) {
+            $name = $this->bare((string) $place->name_km);
+            if ($name !== '' && str_ends_with($text, $name)) {
+                $found[] = [$place, preg_replace('/'.self::KINDS.'$/u', '', substr($text, 0, -strlen($name))) ?? ''];
+            }
+        }
+
+        return $found;
+    }
+
+    /** The name without the kind of place before it, or spaces. */
+    private function bare(string $name): string
+    {
+        $compact = $this->compact($name);
+
+        return preg_replace('/^'.self::KINDS.'/u', '', $compact) ?: $compact;
+    }
+
+    /** No spaces or zero-width characters. */
+    private function compact(string $text): string
+    {
+        return preg_replace('/[\s\x{200B}-\x{200D}\x{FEFF}]+/u', '', $text) ?? '';
     }
 
     /**

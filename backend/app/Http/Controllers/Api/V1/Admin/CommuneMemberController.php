@@ -44,6 +44,7 @@ final class CommuneMemberController extends Controller
         private readonly CommuneMemberLists $lists,
         private readonly PartyPeople $people,
         private readonly PartyPapers $papers,
+        private readonly CommuneMemberImport $import,
     ) {}
 
     /** Election years that have candidates or agents, newest first. */
@@ -161,23 +162,67 @@ final class CommuneMemberController extends Controller
     {
         $this->authorize('viewAny', CommuneMember::class);
 
-        return response((new CommuneMemberImport($this->lists))->template(app()->getLocale()), 200, [
+        return response($this->import->template(app()->getLocale()), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="commune-members-template.xlsx"',
         ]);
     }
 
-    /** Load a year's members from Excel; nothing is saved when a row has a problem. */
+    /** What an Excel file of candidates, agents and seats would save. */
+    public function previewImport(Request $request): JsonResponse
+    {
+        $data = $this->validatedImport($request, []);
+
+        return ApiResponse::success([
+            ...$this->import->preview($data['file']->getRealPath(), (int) $data['election_year']),
+            'can_save_seats' => $this->canSaveSeats($request),
+        ]);
+    }
+
+    /** Save a previewed file with each row's chosen person; nothing is saved when there is a problem. */
     public function import(Request $request): JsonResponse
+    {
+        $data = $this->validatedImport($request, [
+            'token' => ['required', 'string', 'size:64'],
+            // JSON, as it comes with a file: one value per row (too many for form fields).
+            'choices' => ['nullable', 'json', 'max:500000'],
+            'save_seats' => ['sometimes', 'boolean'],
+        ]);
+        $saveSeats = $request->boolean('save_seats');
+        abort_if($saveSeats && ! $this->canSaveSeats($request), 403);
+        $choices = json_decode($data['choices'] ?? '{}', true);
+
+        return ApiResponse::success($this->import->run(
+            $data['file']->getRealPath(),
+            (int) $data['election_year'],
+            $data['token'],
+            array_filter(is_array($choices) ? $choices : [], 'is_string'),
+            $saveSeats,
+        ));
+    }
+
+    /**
+     * @param  array<string, list<string>>  $more
+     * @return array<string, mixed>
+     */
+    private function validatedImport(Request $request, array $more): array
     {
         $user = $request->user();
         abort_unless($user?->hasPermission(Permissions::COMMUNE_MEMBERS_CREATE) && $user->hasPermission(Permissions::COMMUNE_MEMBERS_UPDATE), 403);
-        $data = $request->validate([
+
+        return $request->validate([
             'election_year' => ['required', 'integer', 'between:1993,2100'],
             'file' => ['required', 'file', 'mimes:xlsx', 'max:20480'],
+            ...$more,
         ]);
+    }
 
-        return ApiResponse::success((new CommuneMemberImport($this->lists))->run($data['file']->getRealPath(), (int) $data['election_year']));
+    /** Council seats belong to Election offices: the same permissions as importing them there. */
+    private function canSaveSeats(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null && $user->hasPermission(Permissions::ELECTION_OFFICES_CREATE) && $user->hasPermission(Permissions::ELECTION_OFFICES_UPDATE);
     }
 
     /**

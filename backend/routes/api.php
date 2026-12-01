@@ -1122,6 +1122,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('commune-members/years', [CommuneMemberController::class, 'years'])->name('commune-members.years');
         Route::get('commune-members/staff-options', [CommuneMemberController::class, 'staffOptions'])->name('commune-members.staff-options');
         Route::get('commune-members/template', [CommuneMemberController::class, 'template'])->name('commune-members.template');
+        Route::post('commune-members/import/preview', [CommuneMemberController::class, 'previewImport'])->name('commune-members.import.preview');
         Route::post('commune-members/import', [CommuneMemberController::class, 'import'])->name('commune-members.import');
         Route::apiResource('commune-members', CommuneMemberController::class)->except('show');
         // Their papers (ID card, office, membership form, other): ticks and private files.

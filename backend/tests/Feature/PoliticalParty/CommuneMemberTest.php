@@ -136,7 +136,9 @@ class CommuneMemberTest extends TestCase
         $this->getJson('/api/v1/commune-members')->assertOk();
         $this->add($staff)->assertForbidden();
         $this->getJson('/api/v1/commune-members/staff-options')->assertForbidden();
-        $this->post('/api/v1/commune-members/import', ['election_year' => 2027], ['Accept' => 'application/json'])->assertForbidden();
+        foreach (['import', 'import/preview'] as $url) {
+            $this->post("/api/v1/commune-members/{$url}", ['election_year' => 2027], ['Accept' => 'application/json'])->assertForbidden();
+        }
     }
 
     /** @param  list<list<mixed>>  $rows */
@@ -149,8 +151,12 @@ class CommuneMemberTest extends TestCase
             $writer->addRow(Row::fromValues($row));
         }
         $writer->close();
-        $file = new UploadedFile($path, 'members.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+        $send = fn (string $url, array $more = []) => $this->post("/api/v1/commune-members/{$url}", [
+            'election_year' => 2027,
+            'file' => new UploadedFile($path, 'members.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+            ...$more,
+        ], ['Accept' => 'application/json'])->assertOk()->json('data');
 
-        return $this->post('/api/v1/commune-members/import', ['election_year' => 2027, 'file' => $file], ['Accept' => 'application/json'])->assertOk()->json('data');
+        return $send('import', ['token' => $send('import/preview')['token']]);
     }
 }
