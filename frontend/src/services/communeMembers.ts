@@ -88,14 +88,14 @@ export interface MemberSummary {
   communes_with_seats: number
 }
 
-/** A working staff member to pick, and the list they are already on in the year. */
+/** A working staff member to pick, and where they already are on the list in the year (`role` only for candidates). */
 export interface MemberStaffOption {
   id: number
   name: string
   employee_code: string | null
   gender: string | null
   phone: string | null
-  taken: { member_id: number; role: MemberRole; commune: PlaceBrief | null } | null
+  taken: { member_id: number; role: MemberRole | null; commune: PlaceBrief | null } | null
 }
 
 export interface MemberImportResult {

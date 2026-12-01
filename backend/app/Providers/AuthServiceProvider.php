@@ -49,6 +49,7 @@ use App\Models\Fund;
 use App\Models\FundProvider;
 use App\Models\CommuneMember;
 use App\Models\ElectionOffice;
+use App\Models\PartyAgent;
 use App\Models\PartyBranch;
 use App\Models\GradeCorrection;
 use App\Models\Geofence;
@@ -158,6 +159,7 @@ use App\Policies\FundPolicy;
 use App\Policies\FundProviderPolicy;
 use App\Policies\CommuneMemberPolicy;
 use App\Policies\ElectionOfficePolicy;
+use App\Policies\PartyAgentPolicy;
 use App\Policies\PartyBranchPolicy;
 use App\Policies\GradeCorrectionPolicy;
 use App\Policies\InquiryPolicy;
@@ -312,6 +314,7 @@ class AuthServiceProvider extends ServiceProvider
         PartyBranch::class => PartyBranchPolicy::class,
         ElectionOffice::class => ElectionOfficePolicy::class,
         CommuneMember::class => CommuneMemberPolicy::class,
+        PartyAgent::class => PartyAgentPolicy::class,
         CustomerLoan::class => CustomerLoanPolicy::class,
         DiscountCode::class => DiscountCodePolicy::class,
         RepairShop::class => RepairShopPolicy::class,

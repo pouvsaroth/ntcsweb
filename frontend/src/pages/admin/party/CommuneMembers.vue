@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import CommuneMemberFormModal from '@/components/admin/CommuneMemberFormModal.vue'
 import CommuneMemberImportModal from '@/components/admin/CommuneMemberImportModal.vue'
+import PartyPapersBadge from '@/components/admin/PartyPapersBadge.vue'
 import PartyPapersModal from '@/components/admin/PartyPapersModal.vue'
 import PlaceSelects from '@/components/admin/PlaceSelects.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
@@ -18,7 +19,7 @@ import { usePaginatedResource } from '@/composables/usePaginatedResource'
 import { candidatePapersService, communeMembersService, type CommuneMember, type MemberSummary } from '@/services/communeMembers'
 import type { PlacePick } from '@/services/partyBranches'
 import type { PlaceBrief } from '@/services/partyLocations'
-import { REQUIRED_PAPERS } from '@/services/partyPapers'
+import { PAPER_FILTERS } from '@/services/partyPapers'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
 import { ApiRequestError } from '@/types/api'
@@ -63,7 +64,7 @@ const roleOptions = computed(() => [
 const papers = ref('')
 const paperOptions = computed(() => [
   { value: '', label: t('admin.partyPapers.filters.all') },
-  ...(['missing', 'complete', 'no_id_card', 'no_office', 'no_membership_form'] as const).map((value) => ({ value, label: t(`admin.partyPapers.filters.${value}`) })),
+  ...PAPER_FILTERS.map((value) => ({ value, label: t(`admin.partyPapers.filters.${value}`) })),
 ])
 
 function onPlace(next: PlacePick) {
@@ -124,12 +125,6 @@ const columns = computed(() => [
   ...(canManage.value ? [{ key: 'actions', label: '', align: 'text-right' }] : []),
 ])
 
-/** How many of the papers everyone has to give were received. */
-const paperCount = (row: CommuneMember) => REQUIRED_PAPERS.filter((type) => row.papers.includes(type)).length
-const papersTitle = (row: CommuneMember) => {
-  const missing = REQUIRED_PAPERS.filter((type) => !row.papers.includes(type))
-  return missing.length ? t('admin.partyPapers.missingList', { papers: missing.map((type) => t(`admin.partyPapers.types.${type}`)).join(', ') }) : t('admin.partyPapers.filters.complete')
-}
 const papersOpen = ref(false)
 const papersOf = ref<CommuneMember | null>(null)
 function openPapers(member: CommuneMember) {
@@ -172,7 +167,7 @@ onMounted(async () => {
   <div>
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-xl font-semibold text-neutral-900">{{ t('adminNav.items.communeMembers') }}</h1>
+        <h1 class="text-xl font-semibold text-neutral-900">{{ t('admin.partyAgents.tabs.candidates') }}</h1>
         <p class="mt-1 text-sm text-neutral-500">{{ t('admin.communeMembers.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -251,9 +246,7 @@ onMounted(async () => {
             </div>
           </div>
           <div class="mt-2 flex items-center justify-end gap-3">
-            <button type="button" class="mr-auto rounded-full focus:outline-none focus:ring-2 focus:ring-primary-200" :title="papersTitle(row)" @click="openPapers(row)">
-              <BaseBadge :variant="paperCount(row) === REQUIRED_PAPERS.length ? 'success' : 'warning'" class="whitespace-nowrap">{{ t('admin.partyPapers.title') }} {{ paperCount(row) }}/{{ REQUIRED_PAPERS.length }}</BaseBadge>
-            </button>
+            <PartyPapersBadge :papers="row.papers" labelled class="mr-auto" @click="openPapers(row)" />
             <EditIconButton v-if="canUpdate" @click="open(row)" />
             <button v-if="canDelete" type="button" class="text-sm font-medium text-danger-600 hover:text-red-700" @click="remove(row)">{{ t('admin.communeMembers.remove') }}</button>
           </div>
@@ -291,9 +284,7 @@ onMounted(async () => {
         <p v-if="row.remark" class="max-w-48 whitespace-normal text-xs text-neutral-500">{{ row.remark }}</p>
       </template>
       <template #cell-papers="{ row }">
-        <button type="button" class="rounded-full focus:outline-none focus:ring-2 focus:ring-primary-200" :title="papersTitle(row)" @click="openPapers(row)">
-          <BaseBadge :variant="paperCount(row) === REQUIRED_PAPERS.length ? 'success' : 'warning'" class="whitespace-nowrap">{{ paperCount(row) }}/{{ REQUIRED_PAPERS.length }}</BaseBadge>
-        </button>
+        <PartyPapersBadge :papers="row.papers" @click="openPapers(row)" />
       </template>
       <template #cell-commune="{ row }"><span class="block min-w-40 max-w-xs whitespace-normal text-sm text-neutral-700">{{ placeText(row) }}</span></template>
       <template #cell-actions="{ row }">

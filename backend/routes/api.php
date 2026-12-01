@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\V1\Admin\CommuneMemberController;
 use App\Http\Controllers\Api\V1\Admin\CommuneMemberPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyDocumentController;
 use App\Http\Controllers\Api\V1\Admin\ElectionOfficeController;
+use App\Http\Controllers\Api\V1\Admin\PartyAgentController;
+use App\Http\Controllers\Api\V1\Admin\PartyAgentPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
 use App\Http\Controllers\Api\V1\Admin\PartyLocationController;
 use App\Http\Controllers\Api\V1\Admin\FundProviderController;
@@ -1122,11 +1124,20 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('commune-members/import', [CommuneMemberController::class, 'import'])->name('commune-members.import');
         Route::apiResource('commune-members', CommuneMemberController::class)->except('show');
         // Their papers (ID card, office, membership form, other): ticks and private files.
-        Route::get('commune-members/{commune_member}/papers', [CommuneMemberPaperController::class, 'index'])->name('commune-members.papers.index');
-        Route::put('commune-members/{commune_member}/papers/{type}', [CommuneMemberPaperController::class, 'update'])->whereIn('type', PartyPaper::TYPES)->name('commune-members.papers.update');
-        Route::post('commune-members/{commune_member}/papers/{type}/files', [CommuneMemberPaperController::class, 'storeFiles'])->whereIn('type', PartyPaper::TYPES)->name('commune-members.papers.files.store');
-        Route::get('commune-members/{commune_member}/paper-files/{file}', [CommuneMemberPaperController::class, 'download'])->whereNumber('file')->name('commune-members.papers.files.download');
-        Route::delete('commune-members/{commune_member}/paper-files/{file}', [CommuneMemberPaperController::class, 'destroyFile'])->whereNumber('file')->name('commune-members.papers.files.destroy');
+        Route::get('commune-members/{id}/papers', [CommuneMemberPaperController::class, 'index'])->whereNumber('id')->name('commune-members.papers.index');
+        Route::put('commune-members/{id}/papers/{type}', [CommuneMemberPaperController::class, 'update'])->whereIn('type', PartyPaper::TYPES)->whereNumber('id')->name('commune-members.papers.update');
+        Route::post('commune-members/{id}/papers/{type}/files', [CommuneMemberPaperController::class, 'storeFiles'])->whereIn('type', PartyPaper::TYPES)->whereNumber('id')->name('commune-members.papers.files.store');
+        Route::get('commune-members/{id}/paper-files/{file}', [CommuneMemberPaperController::class, 'download'])->whereNumber('file')->whereNumber('id')->name('commune-members.papers.files.download');
+        Route::delete('commune-members/{id}/paper-files/{file}', [CommuneMemberPaperController::class, 'destroyFile'])->whereNumber('file')->whereNumber('id')->name('commune-members.papers.files.destroy');
+        // Agents: the party's polling and counting agents by commune and election office (same permissions), and their papers.
+        Route::get('party-agents/years', [PartyAgentController::class, 'years'])->name('party-agents.years');
+        Route::get('party-agents/staff-options', [PartyAgentController::class, 'staffOptions'])->name('party-agents.staff-options');
+        Route::apiResource('party-agents', PartyAgentController::class)->except('show');
+        Route::get('party-agents/{id}/papers', [PartyAgentPaperController::class, 'index'])->whereNumber('id')->name('party-agents.papers.index');
+        Route::put('party-agents/{id}/papers/{type}', [PartyAgentPaperController::class, 'update'])->whereIn('type', PartyPaper::TYPES)->whereNumber('id')->name('party-agents.papers.update');
+        Route::post('party-agents/{id}/papers/{type}/files', [PartyAgentPaperController::class, 'storeFiles'])->whereIn('type', PartyPaper::TYPES)->whereNumber('id')->name('party-agents.papers.files.store');
+        Route::get('party-agents/{id}/paper-files/{file}', [PartyAgentPaperController::class, 'download'])->whereNumber('file')->whereNumber('id')->name('party-agents.papers.files.download');
+        Route::delete('party-agents/{id}/paper-files/{file}', [PartyAgentPaperController::class, 'destroyFile'])->whereNumber('file')->whereNumber('id')->name('party-agents.papers.files.destroy');
         // Political Party > Documents: private files in folders (never published) — see PartyDocumentController.
         Route::get('party-documents', [PartyDocumentController::class, 'index'])->name('party-documents.index');
         Route::get('party-documents/folder-tree', [PartyDocumentController::class, 'tree'])->name('party-documents.tree');

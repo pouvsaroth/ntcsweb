@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Party;
 
+use App\Models\CommuneMember;
+use App\Models\PartyAgent;
 use App\Models\PartyPaper;
 use App\Models\PartyPaperFile;
 use App\Support\Tenancy\TenantContext;
@@ -18,7 +20,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * The papers received from a candidate or agent (an HRM staff member) for an
  * election year: ticks, and private files under them. Uploading a file ticks
- * its paper; a paper with files can't be unticked.
+ * its paper; a paper with files can't be unticked. Someone who is both a
+ * candidate and an agent that year has one set, kept while they are on
+ * either list.
  */
 final class PartyPapers
 {
@@ -102,7 +106,7 @@ final class PartyPapers
             ->findOrFail($fileId);
     }
 
-    public function hasFiles(int $year, int $staffId): bool
+    private function hasFiles(int $year, int $staffId): bool
     {
         return $this->papers($year, $staffId)->whereHas('files')->exists();
     }
@@ -114,8 +118,50 @@ final class PartyPapers
         Storage::disk('local')->delete($file->file_path);
     }
 
-    /** Everything kept for this person and year, files included. Call inside a school transaction. */
-    public function removeAll(int $year, int $staffId): void
+    /**
+     * A list row was saved with another year or person. Their papers stay if
+     * the other list still has them that year; else they go to the new year,
+     * or, when another person was picked, the ticks are removed (but never
+     * files: that is refused). Call after saving the row, inside a school
+     * transaction.
+     */
+    public function follow(int $oldYear, int $oldStaffId, int $year, int $staffId): void
+    {
+        if ([$oldYear, $oldStaffId] === [$year, $staffId] || $this->listed($oldYear, $oldStaffId)) {
+            return;
+        }
+        if ($oldStaffId === $staffId) {
+            $this->moveYear($staffId, $oldYear, $year);
+
+            return;
+        }
+        if ($this->hasFiles($oldYear, $oldStaffId)) {
+            throw ValidationException::withMessages(['staff_id' => __('party.papers.removeFirst')]);
+        }
+        $this->removeAll($oldYear, $oldStaffId);
+    }
+
+    /**
+     * A list row was deleted: its papers and files go, unless the person is
+     * still on the other list that year. Call after deleting the row, inside
+     * a school transaction.
+     */
+    public function release(int $year, int $staffId): void
+    {
+        if (! $this->listed($year, $staffId)) {
+            $this->removeAll($year, $staffId);
+        }
+    }
+
+    /** On the year's Candidates or Agents list? */
+    private function listed(int $year, int $staffId): bool
+    {
+        return CommuneMember::query()->where('election_year', $year)->where('staff_id', $staffId)->exists()
+            || PartyAgent::query()->where('election_year', $year)->where('staff_id', $staffId)->exists();
+    }
+
+    /** Everything kept for this person and year, files included. */
+    private function removeAll(int $year, int $staffId): void
     {
         $paths = [];
         foreach ($this->papers($year, $staffId)->with('files')->get() as $paper) {
@@ -131,8 +177,8 @@ final class PartyPapers
         }
     }
 
-    /** The person's row moved to another election year: their papers go with it. Call inside a school transaction. */
-    public function moveYear(int $staffId, int $from, int $to): void
+    /** Their papers go to another year, joining any already there. */
+    private function moveYear(int $staffId, int $from, int $to): void
     {
         $there = $this->papers($to, $staffId)->get()->keyBy('type');
         foreach ($this->papers($from, $staffId)->get() as $paper) {

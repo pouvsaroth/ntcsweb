@@ -10,23 +10,31 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import SearchableSelect from '@/components/ui/SearchableSelect.vue'
 import { communeMembersService, type CommuneMember, type CommuneMemberInput, type MemberRole, type MemberStaffOption } from '@/services/communeMembers'
+import { partyAgentsService, type PartyAgent, type PartyAgentInput } from '@/services/partyAgents'
 import type { PlacePick } from '@/services/partyBranches'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 
 /**
- * Candidates & Agents, Candidates: put someone on a commune's full or
- * reserve list. Either a new person (kept in HRM > Staff with the Candidate
- * position; a login only when ticked, with their phone number) or someone
+ * Candidates & Agents: put someone on a commune's full or reserve list, or
+ * (kind agent) make them a polling and counting agent there. Either a new
+ * person (kept in HRM > Staff with the Candidate or Agent position; a login only when ticked, with their phone number) or someone
  * already in Staff. An employee's own details are changed in HRM > Staff;
- * a candidate's can be changed here. No. empty = the end of the list; a
+ * a party person's can be changed here. Candidates: No. empty = the end of the list; a
  * No. already used moves the others down.
  */
-const props = defineProps<{ modelValue: boolean; member?: CommuneMember | null; year: number; place: PlacePick }>()
+const props = withDefaults(
+  defineProps<{ modelValue: boolean; kind?: 'candidate' | 'agent'; member?: CommuneMember | PartyAgent | null; year: number; place: PlacePick }>(),
+  { kind: 'candidate', member: null },
+)
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
 
 const { t } = useI18n()
 const auth = useAuthStore()
+
+const isAgent = computed(() => props.kind === 'agent')
+/** Wording that differs between the two lists. */
+const text = (key: 'add' | 'edit' | 'newPersonHint') => t(isAgent.value ? `admin.partyAgents.${key}` : `admin.communeMembers.${key}`)
 
 const form = reactive({ election_year: '', staff_id: '', role: 'full' as MemberRole, position: '', address: '', office_code: '', education: '', remark: '' })
 const person = reactive({ first_name: '', last_name: '', gender: 'male', date_of_birth: '', national_id: '', phone: '', create_login: false })
@@ -56,7 +64,8 @@ const roleOptions = computed(() => (['full', 'reserve'] as const).map((value) =>
 const staffOptions = computed(() =>
   staff.value.map((s) => {
     const onOther = s.taken && s.taken.member_id !== props.member?.id
-    const where = onOther ? ` — ${t('admin.communeMembers.onList', { commune: s.taken!.commune?.name_latin ?? '', role: t(`admin.communeMembers.roles.${s.taken!.role}`) })}` : ''
+    const role = s.taken?.role ? t(`admin.communeMembers.roles.${s.taken.role}`) : t('admin.partyAgents.agent')
+    const where = onOther ? ` — ${t('admin.communeMembers.onList', { commune: s.taken!.commune?.name_latin ?? '', role })}` : ''
     return { value: String(s.id), label: `${s.name}${s.employee_code ? ` · ${s.employee_code}` : ''}${where}` }
   }),
 )
@@ -67,7 +76,7 @@ const ready = computed(
 )
 
 async function loadStaff() {
-  staff.value = await communeMembersService.staffOptions(Number(form.election_year) || props.year).catch(() => [])
+  staff.value = await (isAgent.value ? partyAgentsService : communeMembersService).staffOptions(Number(form.election_year) || props.year).catch(() => [])
 }
 
 watch(
@@ -75,14 +84,15 @@ watch(
   (open) => {
     if (!open) return
     const m = props.member
+    const candidate = m && 'role' in m ? m : null
     Object.assign(form, {
       election_year: String(m?.election_year ?? props.year),
       staff_id: m?.staff ? String(m.staff.id) : '',
-      role: m?.role ?? 'full',
-      position: m ? String(m.position) : '',
+      role: candidate?.role ?? 'full',
+      position: candidate ? String(candidate.position) : '',
       address: m?.address ?? '',
       office_code: m?.office_code ?? '',
-      education: m?.education ?? '',
+      education: candidate?.education ?? '',
       remark: m?.remark ?? '',
     })
     Object.assign(person, {
@@ -121,14 +131,11 @@ async function save() {
   saving.value = true
   errors.value = {}
   saveError.value = null
-  const input: CommuneMemberInput = {
+  const input: PartyAgentInput = {
     election_year: Number(form.election_year),
     commune_id: Number(place.value.commune_id),
-    role: form.role,
-    position: form.position === '' ? null : Number(form.position),
     address: form.address.trim() || null,
     office_code: form.office_code.trim() || null,
-    education: form.education.trim() || null,
     remark: form.remark.trim() || null,
   }
   if (props.member || source.value === 'staff') input.staff_id = Number(form.staff_id)
@@ -144,7 +151,9 @@ async function save() {
     }
   }
   try {
-    const password = await communeMembersService.save(props.member?.id ?? null, input)
+    const id = props.member?.id ?? null
+    const candidate = (): CommuneMemberInput => ({ ...input, role: form.role, position: form.position === '' ? null : Number(form.position), education: form.education.trim() || null })
+    const password = isAgent.value ? await partyAgentsService.save(id, input) : await communeMembersService.save(id, candidate())
     emit('saved')
     if (password) login.value = { name: `${person.first_name} ${person.last_name}`.trim(), password }
     else emit('update:modelValue', false)
@@ -160,7 +169,7 @@ async function save() {
 </script>
 
 <template>
-  <BaseModal :model-value="modelValue" size="lg" :title="member ? t('admin.communeMembers.edit') : t('admin.communeMembers.add')" @update:model-value="emit('update:modelValue', $event)">
+  <BaseModal :model-value="modelValue" size="lg" :title="text(member ? 'edit' : 'add')" @update:model-value="emit('update:modelValue', $event)">
     <div v-if="login" class="space-y-3">
       <BaseAlert variant="success">{{ t('admin.communeMembers.loginCreated', { name: login.name }) }}</BaseAlert>
       <code class="block rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900">{{ login.password }}</code>
@@ -184,7 +193,7 @@ async function save() {
       </div>
 
       <template v-if="showPerson">
-        <p v-if="!member" class="text-xs text-neutral-500">{{ t('admin.communeMembers.newPersonHint') }}</p>
+        <p v-if="!member" class="text-xs text-neutral-500">{{ text('newPersonHint') }}</p>
         <div class="grid gap-4 sm:grid-cols-2">
           <BaseInput v-model="person.first_name" required :label="t('admin.communeMembers.firstName')" :error="errors['person.first_name']?.[0]" />
           <BaseInput v-model="person.last_name" required :label="t('admin.communeMembers.lastName')" :error="errors['person.last_name']?.[0]" />
@@ -211,13 +220,13 @@ async function save() {
       <div class="grid gap-4 border-t border-neutral-200 pt-4 sm:grid-cols-3">
         <PlaceSelects v-model="place" :depth="3" required :errors="{ commune_id: errors.commune_id?.[0] }" />
         <BaseInput v-model="form.election_year" type="number" required :label="t('admin.communeMembers.year')" :error="errors.election_year?.[0]" />
-        <BaseSelect v-model="form.role" :options="roleOptions" required :label="t('admin.communeMembers.type')" :error="errors.role?.[0]" />
-        <BaseInput v-model="form.position" type="number" min="1" :label="t('admin.communeMembers.no')" :placeholder="t('admin.communeMembers.noHint')" :error="errors.position?.[0]" />
+        <BaseSelect v-if="!isAgent" v-model="form.role" :options="roleOptions" required :label="t('admin.communeMembers.type')" :error="errors.role?.[0]" />
+        <BaseInput v-if="!isAgent" v-model="form.position" type="number" min="1" :label="t('admin.communeMembers.no')" :placeholder="t('admin.communeMembers.noHint')" :error="errors.position?.[0]" />
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <BaseInput v-model="form.address" :label="t('admin.communeMembers.address')" :error="errors.address?.[0]" />
         <BaseInput v-model="form.office_code" :label="t('admin.communeMembers.office')" :error="errors.office_code?.[0]" />
-        <BaseInput v-model="form.education" :label="t('admin.communeMembers.education')" :error="errors.education?.[0]" />
+        <BaseInput v-if="!isAgent" v-model="form.education" :label="t('admin.communeMembers.education')" :error="errors.education?.[0]" />
         <BaseInput v-model="form.remark" :label="t('admin.communeMembers.remark')" :error="errors.remark?.[0]" />
       </div>
     </form>

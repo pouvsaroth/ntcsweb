@@ -6,6 +6,9 @@ export type PaperType = 'id_card' | 'office' | 'membership_form' | 'other'
 /** The papers everyone has to give ("other" is extra). Same as PartyPaper::REQUIRED. */
 export const REQUIRED_PAPERS: PaperType[] = ['id_card', 'office', 'membership_form']
 
+/** What a list's papers filter takes. Same as PartyPapers::FILTERS. */
+export const PAPER_FILTERS = ['missing', 'complete', 'no_id_card', 'no_office', 'no_membership_form'] as const
+
 /** Same limits as the server. */
 export const PAPER_MAX_BYTES = 10 * 1024 * 1024
 export const PAPER_MAX_FILES = 10

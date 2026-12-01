@@ -8,6 +8,7 @@ import { expenseTabs } from '@/router/expenseTabs'
 import { leaveTabs } from '@/router/leaveTabs'
 import { borrowingsTabs } from '@/router/borrowingsTabs'
 import { fundReportTabs } from '@/router/fundReportTabs'
+import { partyPeopleTabs } from '@/router/partyPeopleTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
 import { canOpenProfessionalDevelopmentTab, professionalDevelopmentTabs } from '@/router/professionalDevelopmentTabs'
@@ -1149,11 +1150,23 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { permission: 'party-branches.view', titleKey: 'adminNav.items.partyBranches' },
   },
   {
-    // Political Party > Commune members: each commune's full and reserve members (HRM staff), per election year.
+    // Political Party > Candidates & Agents, per election year: tabs as child routes (see PartyPeopleLayout.vue /
+    // partyPeopleTabs.ts) — each commune's full and reserve candidates, and its polling and counting agents.
     path: 'party/commune-members',
-    name: 'admin.party.communeMembers',
-    component: () => import('@/pages/admin/party/CommuneMembers.vue'),
+    component: () => import('@/pages/admin/party/PartyPeopleLayout.vue'),
     meta: { permission: 'commune-members.view', titleKey: 'adminNav.items.communeMembers' },
+    children: [
+      {
+        path: '',
+        name: 'admin.party.communeMembers',
+        redirect: () => {
+          const auth = useAuthStore()
+          return (auth.orderTabs(partyPeopleTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? partyPeopleTabs[0]!).to
+        },
+      },
+      { path: 'candidates', name: 'admin.party.candidates', component: () => import('@/pages/admin/party/CommuneMembers.vue'), meta: { titleKey: 'admin.partyAgents.tabs.candidates' } },
+      { path: 'agents', name: 'admin.party.agents', component: () => import('@/pages/admin/party/PartyAgents.vue'), meta: { titleKey: 'admin.partyAgents.title' } },
+    ],
   },
   {
     // Political Party > Documents: private files in folders (never published); ?folder= is the open folder.
