@@ -189,9 +189,14 @@ class PartyReportTest extends TestCase
         $this->assertStringContainsString('New Party', $candidates);
         $this->assertStringContainsString('=1+1 X', $candidates);
         $this->assertStringContainsString('=2+2', $candidates);
+        $this->assertStringContainsString('shrinkToFit="true"', $files['xl/styles.xml']);
         foreach ($files as $name => $xml) {
             if (str_starts_with($name, 'xl/worksheets/sheet')) {
                 $this->assertStringNotContainsString('<f>', $xml);
+                // Excel fits every row with text: a set height cuts Khmer letters off.
+                preg_match_all('#<row [^>]*ht="[^>]*>(.*?)</row>#s', $xml, $fixed);
+                $this->assertStringNotContainsString('<t', implode('', $fixed[1]), $name);
+                $this->assertStringNotContainsString('<v>', implode('', $fixed[1]), $name);
             }
             if (str_ends_with($name, '.xml')) {
                 $this->assertNotFalse(simplexml_load_string($xml), $name);

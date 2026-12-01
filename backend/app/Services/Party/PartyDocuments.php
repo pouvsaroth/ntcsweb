@@ -369,8 +369,11 @@ final class PartyDocuments
         $style = fn (string $font, int $size, string $align = CellAlignment::CENTER) => (new Style)->setFontName($font)->setFontSize($size)
             ->setCellAlignment($align)->setCellVerticalAlignment(CellVerticalAlignment::CENTER);
 
+        // A row with text has no height of its own, so Excel fits it when the file
+        // is opened. A set height cuts Khmer letters off: Excel makes such rows
+        // shorter (but not the text) on a scaled screen, and text may wrap.
         /** @param array<int, Cell> $cells by column, from 0 */
-        $add = function (array $cells, float $height) use ($writer, $last, &$line) {
+        $add = function (array $cells, float $height = 0) use ($writer, $last, &$line) {
             $row = [];
             for ($c = 0; $c <= $last; $c++) {
                 $row[] = $cells[$c] ?? new EmptyCell(null, null);
@@ -384,20 +387,21 @@ final class PartyDocuments
                 $options->mergeCells($from, $line + 1, $to, $line + $rows, $index);
             }
         };
-        $across = function (string $text, Style $s, float $height) use ($add, $merge, $last) {
+        // Merged cells don't wrap to fit: a long line is made smaller instead.
+        $across = function (string $text, Style $s) use ($add, $merge, $last) {
             $merge(0, $last);
-            $add([0 => $this->cell($text, $s)], $height);
+            $add([0 => $this->cell($text, $s->setShouldShrinkToFit())], $text === '' ? 19.5 : 0);
         };
 
-        $across($partyName, $style(self::TITLE_FONT, 16), 35.25);
-        $across((string) $motto, $style(self::TITLE_FONT, 9), 19.5);
+        $across($partyName, $style(self::TITLE_FONT, 16));
+        $across((string) $motto, $style(self::TITLE_FONT, 9));
         foreach ($sheet['left'] as $i => $text) {
-            $add([0 => $this->cell($text, $style($i === 2 ? self::TEXT_FONT : self::TITLE_FONT, 10, CellAlignment::LEFT))], 24);
+            $add([0 => $this->cell($text, $style($i === 2 ? self::TEXT_FONT : self::TITLE_FONT, 10, CellAlignment::LEFT))]);
         }
-        $across($sheet['titles'][0], $style(self::TITLE_FONT, 13), 27);
-        $across($sheet['titles'][1], $sheet['subject'] === null ? $style(self::TEXT_FONT, 11)->setFontBold() : $style(self::TITLE_FONT, 13), 27);
+        $across($sheet['titles'][0], $style(self::TITLE_FONT, 13));
+        $across($sheet['titles'][1], $sheet['subject'] === null ? $style(self::TEXT_FONT, 11)->setFontBold() : $style(self::TITLE_FONT, 13));
         if ($sheet['subject'] !== null) {
-            $across($sheet['subject'], $style(self::TITLE_FONT, 13, CellAlignment::LEFT), 27);
+            $across($sheet['subject'], $style(self::TITLE_FONT, 13, CellAlignment::LEFT));
         }
 
         $headStyle = $style(self::TITLE_FONT, 10)->setShouldWrapText()->setBackgroundColor('F2F2F2')->setBorder($border);
@@ -418,32 +422,32 @@ final class PartyDocuments
                 }
                 $column += $colspan;
             }
-            $add($cells, count($sheet['head']) > 1 ? 30 : 56);
+            $add($cells);
         }
 
         $center = $style(self::TEXT_FONT, 11)->setShouldWrapText()->setBorder($border);
         $start = $style(self::TEXT_FONT, 11, CellAlignment::LEFT)->setShouldWrapText()->setBorder($border);
         foreach ($sheet['rows'] as $values) {
-            $add(array_map(fn ($value, int $c) => $this->cell($value, in_array($c, $sheet['text'], true) ? $start : $center), $values, array_keys($values)), 27.95);
+            $add(array_map(fn ($value, int $c) => $this->cell($value, in_array($c, $sheet['text'], true) ? $start : $center), $values, array_keys($values)));
         }
         foreach ($sheet['totals'] as [$label, $value]) {
-            $add([1 => $this->cell($label, $center), 2 => $this->cell($value, $center)], 23.25);
+            $add([1 => $this->cell($label, $center), 2 => $this->cell($value, $center)]);
         }
 
         for ($i = 0; $i < $sheet['notes']; $i++) {
-            $across(str_repeat('.', 150), $style(self::TEXT_FONT, 9, CellAlignment::LEFT), 18);
+            $across(str_repeat('.', 150), $style(self::TEXT_FONT, 9, CellAlignment::LEFT));
         }
         $add([], 12);
         foreach ($sheet['signs'] as [$leftText, $rightText, $middle, $title]) {
-            $sign = $style($title ? self::TITLE_FONT : self::TEXT_FONT, $title ? 10 : 11);
+            $sign = $style($title ? self::TITLE_FONT : self::TEXT_FONT, $title ? 10 : 11)->setShouldShrinkToFit();
             if ($middle !== null) {
-                $across($middle, $sign, 23.25);
+                $across($middle, $sign);
 
                 continue;
             }
             $merge(0, $half);
             $merge($half + 1, $last);
-            $add([0 => $this->cell($leftText, $sign), $half + 1 => $this->cell($rightText, $sign)], 23.25);
+            $add([0 => $this->cell($leftText, $sign), $half + 1 => $this->cell($rightText, $sign)], ($leftText ?? $rightText ?? '') === '' ? 23.25 : 0);
         }
     }
 
