@@ -96,6 +96,21 @@ final class PlaceMatcher
     }
 
     /**
+     * The commune's village with this Khmer name, with or without ភូមិ, and
+     * with either way of typing the sign in កណ្តាល / កណ្ដាល; null unless
+     * exactly one fits.
+     */
+    public function villageIn(int $communeId, string $name): ?int
+    {
+        $key = fn (string $text) => str_replace('្ដ', '្ត', preg_replace('/^ភូមិ/u', '', $this->compact($text)) ?? '');
+        $wanted = $key($name);
+        $found = $this->childrenOf(Village::class, 'commune_id', $communeId)
+            ->filter(fn ($v) => $wanted !== '' && $key((string) $v->name_km) === $wanted);
+
+        return $found->count() === 1 ? $found->first()->id : null;
+    }
+
+    /**
      * The places the text ends with, each with the text before it.
      *
      * @param  Collection<int, mixed>  $places

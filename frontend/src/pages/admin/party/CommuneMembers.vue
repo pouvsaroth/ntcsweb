@@ -108,7 +108,7 @@ const placeText = (row: CommuneMember) =>
     .join(' · ')
 const villageText = (row: CommuneMember) => (row.staff?.village ? `${row.staff.village.name_km} (${row.staff.village.name_latin})` : '')
 
-/** The address written on the list, else the staff record's village. */
+/** The village picked (or the address an imported file gave), else the staff record's village. */
 const addressText = (row: CommuneMember) => row.address || villageText(row)
 
 const columns = computed(() => [
@@ -118,7 +118,8 @@ const columns = computed(() => [
   { key: 'gender', label: t('admin.communeMembers.genderBirth') },
   { key: 'national_id', label: t('admin.communeMembers.idCard') },
   { key: 'phone', label: t('admin.communeMembers.phone') },
-  { key: 'village', label: t('admin.communeMembers.address') },
+  { key: 'village', label: t('admin.communeMembers.village') },
+  { key: 'joined_on', label: t('admin.communeMembers.joinedOn') },
   { key: 'office_code', label: t('admin.communeMembers.office') },
   { key: 'education', label: t('admin.communeMembers.education') },
   ...(place.value.commune_id ? [] : [{ key: 'commune', label: t('admin.partyLocations.levels.commune') }]),
@@ -235,6 +236,7 @@ onMounted(async () => {
               <p class="mt-1 text-xs text-neutral-600">{{ genderLabel(row.staff?.gender) }}<template v-if="row.staff?.date_of_birth"> · {{ formatDate(row.staff.date_of_birth) }}</template><template v-if="row.staff?.phone"> · {{ row.staff.phone }}</template></p>
               <p v-if="row.staff?.national_id" class="text-xs text-neutral-600">{{ t('admin.communeMembers.idCard') }}: {{ row.staff.national_id }}</p>
               <p v-if="addressText(row)" class="text-xs text-neutral-500">{{ addressText(row) }}</p>
+              <p v-if="row.joined_on" class="text-xs text-neutral-600">{{ t('admin.communeMembers.joinedOn') }}: {{ formatDate(row.joined_on) }}</p>
               <p v-if="row.office_code" class="text-xs text-neutral-600">{{ t('admin.communeMembers.office') }}: {{ row.office_code }}</p>
               <p v-if="row.education" class="text-xs text-neutral-600">{{ t('admin.communeMembers.education') }}: {{ row.education }}</p>
               <p v-if="row.remark" class="text-xs text-neutral-500">{{ t('admin.communeMembers.remark') }}: {{ row.remark }}</p>
@@ -277,6 +279,7 @@ onMounted(async () => {
       </template>
       <template #cell-national_id="{ row }"><span class="tabular-nums">{{ row.staff?.national_id ?? '—' }}</span></template>
       <template #cell-phone="{ row }"><span class="whitespace-nowrap tabular-nums">{{ row.staff?.phone ?? '—' }}</span></template>
+      <template #cell-joined_on="{ row }"><span class="whitespace-nowrap tabular-nums">{{ row.joined_on ? formatDate(row.joined_on) : '—' }}</span></template>
       <template #cell-village="{ row }"><span class="text-sm text-neutral-700">{{ addressText(row) || '—' }}</span></template>
       <template #cell-office_code="{ row }"><span class="tabular-nums">{{ row.office_code ?? '—' }}</span></template>
       <template #cell-education="{ row }">

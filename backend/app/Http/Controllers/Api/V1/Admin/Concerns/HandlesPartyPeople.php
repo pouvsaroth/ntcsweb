@@ -9,7 +9,9 @@ use App\Models\PartyAgent;
 use App\Models\Staff;
 use App\Models\Village;
 use App\Rules\UniqueAccountIdentity;
+use App\Support\Geography\PlaceMatcher;
 use App\Support\Geography\Places;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -195,6 +197,58 @@ trait HandlesPartyPeople
         return [
             'details' => collect(self::PERSON_FIELDS)->mapWithKeys(fn (string $field) => [$field => $data['person'][$field] ?? null])->all(),
             'create_login' => $createLogin,
+        ];
+    }
+
+    /** @return array<string, list<string>> the rules both lists share for where a person lives and their member date */
+    private function livingRules(): array
+    {
+        // The school's today: the server's clock is hours behind it.
+        $today = now(app(TenantContext::class)->get()?->timezone ?: 'Asia/Phnom_Penh')->toDateString();
+
+        return [
+            'village_id' => ['nullable', 'integer'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'joined_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today],
+        ];
+    }
+
+    /**
+     * A picked village (in the row's commune) is also written as the address,
+     * which the lists and documents show; without one the address sent is kept.
+     *
+     * @param  array<string, mixed>  $data  validated with livingRules()
+     * @return array{village_id: int|null, address: string|null, joined_on: string|null}
+     */
+    private function living(array $data): array
+    {
+        $village = null;
+        if (isset($data['village_id'])) {
+            $village = Village::query()->where('commune_id', $data['commune_id'])->find($data['village_id']);
+            if ($village === null) {
+                throw ValidationException::withMessages(['village_id' => __('party.members.chooseVillage')]);
+            }
+        }
+
+        return [
+            'village_id' => $village?->id,
+            'address' => $village !== null ? $village->name_km : ($data['address'] ?? null),
+            'joined_on' => $data['joined_on'] ?? null,
+        ];
+    }
+
+    /**
+     * Where a row's person lives, for the lists and the form. An address with
+     * no picked village that names one of the commune's is that village.
+     *
+     * @return array{village_id: int|null, address: string|null, joined_on: string|null}
+     */
+    private function livingOf(CommuneMember|PartyAgent $row, PlaceMatcher $places): array
+    {
+        return [
+            'village_id' => $row->village_id ?? ($row->address === null ? null : $places->villageIn($row->commune_id, $row->address)),
+            'address' => $row->address,
+            'joined_on' => $row->joined_on?->toDateString(),
         ];
     }
 

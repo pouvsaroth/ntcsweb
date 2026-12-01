@@ -16,6 +16,7 @@ use App\Services\Party\CommuneMemberLists;
 use App\Services\Party\PartyPapers;
 use App\Services\Party\PartyPeople;
 use App\Support\Authorization\Permissions;
+use App\Support\Geography\PlaceMatcher;
 use App\Support\Geography\Places;
 use App\Support\Query\ApiQuery;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,7 +33,7 @@ use Illuminate\Validation\Rule;
  * is picked from HRM staff, or added here as a new person, who is then
  * kept in HRM staff under a Candidate position (see PartyPeople). Their
  * name, gender, birth date, ID card, phone and photo come from the staff
- * record; address, voting office and education are the list's own. A staff member is on one
+ * record; village, member date, voting office and education are the list's own. A staff member is on one
  * commune's list per year. The full count is compared with the commune's
  * council seats (Election offices) as a warning only.
  */
@@ -238,7 +239,7 @@ final class CommuneMemberController extends Controller
             ...($newPerson ? [] : ['staff_id' => ['required', 'integer', Rule::exists('tenant.staff', 'id')->whereNull('deleted_at')]]),
             'role' => ['required', Rule::in(CommuneMember::ROLES)],
             'position' => ['nullable', 'integer', 'min:1', 'max:999'],
-            'address' => ['nullable', 'string', 'max:255'],
+            ...$this->livingRules(),
             'office_code' => ['nullable', 'string', 'max:20'],
             'education' => ['nullable', 'string', 'max:255'],
             'remark' => ['nullable', 'string', 'max:2000'],
@@ -248,7 +249,7 @@ final class CommuneMemberController extends Controller
             ...$this->placement(CommuneMember::class, $data, $member),
             'role' => $data['role'],
             'position' => isset($data['position']) ? (int) $data['position'] : null,
-            'address' => $data['address'] ?? null,
+            ...$this->living($data),
             'office_code' => $data['office_code'] ?? null,
             'education' => $data['education'] ?? null,
             'remark' => $data['remark'] ?? null,
@@ -266,15 +267,16 @@ final class CommuneMemberController extends Controller
         $names = Places::namer($members);
         $villages = $this->villagesOf($members);
         $papers = $this->papers->received($members);
+        $places = new PlaceMatcher;
 
-        return $members->map(function (CommuneMember $m) use ($names, $villages, $papers) {
+        return $members->map(function (CommuneMember $m) use ($names, $villages, $papers, $places) {
             return [
                 'id' => $m->id,
                 'election_year' => $m->election_year,
                 ...$names($m),
                 'role' => $m->role,
                 'position' => $m->position,
-                'address' => $m->address,
+                ...$this->livingOf($m, $places),
                 'office_code' => $m->office_code,
                 'education' => $m->education,
                 'remark' => $m->remark,

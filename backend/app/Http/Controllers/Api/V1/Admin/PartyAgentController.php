@@ -12,6 +12,7 @@ use App\Models\Position;
 use App\Services\Party\PartyPapers;
 use App\Services\Party\PartyPeople;
 use App\Support\Authorization\Permissions;
+use App\Support\Geography\PlaceMatcher;
 use App\Support\Geography\Places;
 use App\Support\Query\ApiQuery;
 use Illuminate\Database\Eloquent\Builder;
@@ -145,14 +146,14 @@ final class PartyAgentController extends Controller
             'election_year' => ['required', 'integer', 'between:1993,2100'],
             'commune_id' => ['required', 'integer'],
             ...($newPerson ? [] : ['staff_id' => ['required', 'integer', Rule::exists('tenant.staff', 'id')->whereNull('deleted_at')]]),
-            'address' => ['nullable', 'string', 'max:255'],
+            ...$this->livingRules(),
             'office_code' => ['nullable', 'string', 'max:20'],
             'remark' => ['nullable', 'string', 'max:2000'],
         ]);
 
         return [
             ...$this->placement(PartyAgent::class, $data, $agent),
-            'address' => $data['address'] ?? null,
+            ...$this->living($data),
             'office_code' => $data['office_code'] ?? null,
             'remark' => $data['remark'] ?? null,
         ];
@@ -167,12 +168,13 @@ final class PartyAgentController extends Controller
         $names = Places::namer($agents);
         $villages = $this->villagesOf($agents);
         $papers = $this->papers->received($agents);
+        $places = new PlaceMatcher;
 
         return $agents->map(fn (PartyAgent $a) => [
             'id' => $a->id,
             'election_year' => $a->election_year,
             ...$names($a),
-            'address' => $a->address,
+            ...$this->livingOf($a, $places),
             'office_code' => $a->office_code,
             'remark' => $a->remark,
             'papers' => $papers($a->election_year, $a->staff_id),

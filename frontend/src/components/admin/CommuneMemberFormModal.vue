@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PlaceSelects from '@/components/admin/PlaceSelects.vue'
@@ -13,7 +13,7 @@ import { candidatePapersService, communeMembersService, type CommuneMember, type
 import { agentPapersService, partyAgentsService, type PartyAgent, type PartyAgentInput } from '@/services/partyAgents'
 import type { PlacePick } from '@/services/partyBranches'
 import { fileSize } from '@/services/partyDocuments'
-import { PAPER_ACCEPT, PAPER_MAX_BYTES, PAPER_MAX_FILES, PAPER_NAME } from '@/services/partyPapers'
+import { PAPER_ACCEPT, PAPER_MAX_BYTES, PAPER_MAX_FILES, PAPER_NAME, type PaperType } from '@/services/partyPapers'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 
@@ -25,7 +25,8 @@ import { ApiRequestError } from '@/types/api'
  * a party person's can be changed here. Candidates: No. empty = the end of the list; a
  * No. already used moves the others down. Files chosen here are uploaded to
  * their papers once the row is saved; if that fails only the files are sent
- * again, so nobody is added twice.
+ * again, so nobody is added twice. Save can always be pressed: what is
+ * missing or refused is listed at the top, which is scrolled into view.
  */
 const props = withDefaults(
   defineProps<{ modelValue: boolean; kind?: 'candidate' | 'agent'; member?: CommuneMember | PartyAgent | null; year: number; place: PlacePick }>(),
@@ -40,7 +41,7 @@ const isAgent = computed(() => props.kind === 'agent')
 /** Wording that differs between the two lists. */
 const text = (key: 'add' | 'edit' | 'newPersonHint') => t(isAgent.value ? `admin.partyAgents.${key}` : `admin.communeMembers.${key}`)
 
-const form = reactive({ election_year: '', staff_id: '', role: 'full' as MemberRole, position: '', address: '', office_code: '', education: '', remark: '' })
+const form = reactive({ election_year: '', staff_id: '', role: 'full' as MemberRole, position: '', address: '', joined_on: '', office_code: '', education: '', remark: '' })
 const person = reactive({ first_name: '', last_name: '', gender: 'male', date_of_birth: '', national_id: '', phone: '', create_login: false })
 /** Adding: a new person or someone from Staff. */
 const source = ref<'new' | 'staff'>('new')
@@ -52,18 +53,16 @@ const saving = ref(false)
 /** After a login was made: whose, and the first password (shown once). */
 const login = ref<{ name: string; password: string } | null>(null)
 
-/** Papers that can be added on this form; all of them are under Upload documents in the list. */
-const FORM_PAPERS = ['id_card', 'other'] as const
-type FormPaper = (typeof FORM_PAPERS)[number]
+const FORM_PAPERS: PaperType[] = ['id_card', 'office', 'membership_form', 'other']
 /** Chosen, not uploaded yet. */
-const files = reactive<Record<FormPaper, File[]>>({ id_card: [], other: [] })
+const files = reactive<Record<PaperType, File[]>>({ id_card: [], office: [], membership_form: [], other: [] })
 const fileError = ref<string | null>(null)
 /** The row was saved but some files were not uploaded: whose, and why. */
 const unsent = ref<{ id: number; name: string; reason: string } | null>(null)
 const canUpload = computed(() => auth.can('commune-members.update'))
 const unsentNames = computed(() => FORM_PAPERS.flatMap((type) => files[type].map((file) => file.name)).join(', '))
 
-function pickFiles(type: FormPaper, event: Event) {
+function pickFiles(type: PaperType, event: Event) {
   const input = event.target as HTMLInputElement
   const added = [...(input.files ?? [])]
   input.value = ''
@@ -132,9 +131,50 @@ const staffOptions = computed(() =>
 )
 const picked = computed(() => (showPerson.value ? null : (staff.value.find((s) => String(s.id) === form.staff_id) ?? null)))
 const takenElsewhere = computed(() => (picked.value?.taken && picked.value.taken.member_id !== props.member?.id ? picked.value.taken : null))
-const ready = computed(
-  () => !!place.value.commune_id && !!form.election_year && (showPerson.value ? !!person.first_name.trim() && !!person.last_name.trim() : !!form.staff_id && !takenElsewhere.value),
-)
+const needsPhone = computed(() => showPerson.value && (hasLogin.value || (canCreateLogin.value && person.create_login)))
+/** What must be filled in and is not: the field and its label, in form order. */
+const missing = computed(() => {
+  const fields: [string, string, boolean][] = [
+    ...(showPerson.value
+      ? ([
+          ['person.first_name', t('admin.communeMembers.firstName'), !person.first_name.trim()],
+          ['person.last_name', t('admin.communeMembers.lastName'), !person.last_name.trim()],
+          ['person.phone', t('admin.communeMembers.phone'), needsPhone.value && !person.phone.trim()],
+        ] as [string, string, boolean][])
+      : ([['staff_id', t('admin.communeMembers.staff'), !form.staff_id]] as [string, string, boolean][])),
+    ['province_id', t('admin.partyLocations.levels.province'), !place.value.province_id],
+    ['district_id', t('admin.partyLocations.levels.district'), !place.value.district_id],
+    ['commune_id', t('admin.partyLocations.levels.commune'), !place.value.commune_id],
+    ['election_year', t('admin.communeMembers.year'), !form.election_year],
+  ]
+  return fields.filter(([, , empty]) => empty).map(([key, label]) => ({ key, label }))
+})
+
+const problem = ref<HTMLElement | null>(null)
+/** The reason at the top of the form, scrolled to: the fields may be out of view. */
+function refuse(message: string) {
+  saveError.value = message
+  void nextTick(() => problem.value?.scrollIntoView({ block: 'center' }))
+}
+
+/** Pressing Save said what is missing: each message goes once its field is filled in. */
+const askedToFill = ref(false)
+watch(missing, (now, before) => {
+  if (!askedToFill.value) return
+  for (const { key } of before) if (!now.some((field) => field.key === key)) delete errors.value[key]
+  if (now.length === 0) {
+    askedToFill.value = false
+    saveError.value = null
+  } else saveError.value = t('admin.communeMembers.fillIn', { fields: now.map(({ label }) => label).join(', ') })
+})
+
+/** An address from before that is not one of the commune's villages: kept until a village is picked or it is removed. */
+const keptAddress = computed(() => (place.value.village_id ? '' : form.address))
+function onPlace(next: PlacePick) {
+  // Picking another village, or none, replaces the address of the one before.
+  if (place.value.village_id && next.village_id !== place.value.village_id) form.address = ''
+  place.value = next
+}
 
 async function loadStaff() {
   staff.value = await (isAgent.value ? partyAgentsService : communeMembersService).staffOptions(Number(form.election_year) || props.year).catch(() => [])
@@ -152,6 +192,7 @@ watch(
       role: candidate?.role ?? 'full',
       position: candidate ? String(candidate.position) : '',
       address: m?.address ?? '',
+      joined_on: m?.joined_on ?? '',
       office_code: m?.office_code ?? '',
       education: candidate?.education ?? '',
       remark: m?.remark ?? '',
@@ -167,12 +208,13 @@ watch(
     })
     source.value = 'new'
     place.value = m
-      ? { province_id: String(m.province?.id ?? ''), district_id: String(m.district?.id ?? ''), commune_id: String(m.commune?.id ?? ''), village_id: '' }
+      ? { province_id: String(m.province?.id ?? ''), district_id: String(m.district?.id ?? ''), commune_id: String(m.commune?.id ?? ''), village_id: String(m.village_id ?? '') }
       : { ...props.place, village_id: '' }
     errors.value = {}
     saveError.value = null
+    askedToFill.value = false
     login.value = null
-    Object.assign(files, { id_card: [], other: [] })
+    Object.assign(files, { id_card: [], office: [], membership_form: [], other: [] })
     fileError.value = null
     unsent.value = null
     void loadStaff()
@@ -193,13 +235,23 @@ watch(
 
 async function save() {
   if (saving.value || unsent.value) return
-  saving.value = true
   errors.value = {}
   saveError.value = null
+  askedToFill.value = false
+  if (missing.value.length) {
+    const message = (label: string) => t('admin.communeMembers.fillIn', { fields: label })
+    askedToFill.value = true
+    errors.value = Object.fromEntries(missing.value.map(({ key, label }) => [key, [message(label)]]))
+    return refuse(message(missing.value.map(({ label }) => label).join(', ')))
+  }
+  if (takenElsewhere.value) return refuse(t('admin.communeMembers.takenWarning', { commune: takenElsewhere.value.commune?.name_latin ?? '' }))
+  saving.value = true
   const input: PartyAgentInput = {
     election_year: Number(form.election_year),
     commune_id: Number(place.value.commune_id),
-    address: form.address.trim() || null,
+    village_id: place.value.village_id ? Number(place.value.village_id) : null,
+    address: keptAddress.value || null,
+    joined_on: form.joined_on || null,
     office_code: form.office_code.trim() || null,
     remark: form.remark.trim() || null,
   }
@@ -227,8 +279,8 @@ async function save() {
   } catch (e) {
     if (e instanceof ApiRequestError && e.errors) {
       errors.value = e.errors
-      saveError.value = e.errors.person?.[0] ?? null
-    } else saveError.value = e instanceof ApiRequestError ? e.message : t('admin.communeMembers.saveFailed')
+      refuse([...new Set(Object.values(e.errors).flat())].join(' ') || e.message)
+    } else refuse((e instanceof ApiRequestError && e.message) || t('admin.communeMembers.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -250,7 +302,7 @@ async function save() {
     </div>
 
     <form v-else class="space-y-4" @submit.prevent="save">
-      <BaseAlert v-if="saveError" variant="danger">{{ saveError }}</BaseAlert>
+      <div v-if="saveError" ref="problem" role="alert"><BaseAlert variant="danger">{{ saveError }}</BaseAlert></div>
 
       <div v-if="!member" class="grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1">
         <button
@@ -274,7 +326,7 @@ async function save() {
           <BaseSelect v-model="person.gender" :options="genderOptions" :label="t('admin.communeMembers.gender')" :error="errors['person.gender']?.[0]" />
           <BaseInput v-model="person.date_of_birth" type="date" :label="t('admin.communeMembers.birthDate')" :error="errors['person.date_of_birth']?.[0]" />
           <BaseInput v-model="person.national_id" :label="t('admin.communeMembers.idCard')" :error="errors['person.national_id']?.[0]" />
-          <BaseInput v-model="person.phone" :required="hasLogin || person.create_login" :label="t('admin.communeMembers.phone')" :error="errors['person.phone']?.[0]" />
+          <BaseInput v-model="person.phone" :required="needsPhone" :label="t('admin.communeMembers.phone')" :error="errors['person.phone']?.[0]" />
         </div>
         <div v-if="canCreateLogin">
           <label class="flex items-center gap-2 text-sm font-medium text-neutral-700">
@@ -292,19 +344,34 @@ async function save() {
       </template>
 
       <div class="grid gap-4 border-t border-neutral-200 pt-4 sm:grid-cols-3">
-        <PlaceSelects v-model="place" :depth="3" required :errors="{ commune_id: errors.commune_id?.[0] }" />
+        <PlaceSelects
+          :model-value="place"
+          :depth="4"
+          :optional-from="4"
+          required
+          :errors="{ province_id: errors.province_id?.[0], district_id: errors.district_id?.[0], commune_id: errors.commune_id?.[0], village_id: errors.village_id?.[0] }"
+          @update:model-value="onPlace"
+        />
         <BaseInput v-model="form.election_year" type="number" required :label="t('admin.communeMembers.year')" :error="errors.election_year?.[0]" />
         <BaseSelect v-if="!isAgent" v-model="form.role" :options="roleOptions" required :label="t('admin.communeMembers.type')" :error="errors.role?.[0]" />
         <BaseInput v-if="!isAgent" v-model="form.position" type="number" min="1" :label="t('admin.communeMembers.no')" :placeholder="t('admin.communeMembers.noHint')" :error="errors.position?.[0]" />
       </div>
+      <p v-if="keptAddress" class="text-xs text-neutral-600">
+        {{ t('admin.communeMembers.keptAddress', { address: keptAddress }) }}
+        <button type="button" class="ml-1 font-medium text-danger-600 hover:text-red-700" @click="form.address = ''">{{ t('admin.communeMembers.remove') }}</button>
+      </p>
       <div class="grid gap-4 sm:grid-cols-2">
-        <BaseInput v-model="form.address" :label="t('admin.communeMembers.address')" :error="errors.address?.[0]" />
+        <BaseInput v-model="form.joined_on" type="date" :label="t('admin.communeMembers.joinedOn')" :error="errors.joined_on?.[0]" />
         <BaseInput v-model="form.office_code" :label="t('admin.communeMembers.office')" :error="errors.office_code?.[0]" />
         <BaseInput v-if="!isAgent" v-model="form.education" :label="t('admin.communeMembers.education')" :error="errors.education?.[0]" />
         <BaseInput v-model="form.remark" :label="t('admin.communeMembers.remark')" :error="errors.remark?.[0]" />
       </div>
 
-      <div v-if="canUpload" class="space-y-3 border-t border-neutral-200 pt-4">
+      <div v-if="!canUpload" class="border-t border-neutral-200 pt-4">
+        <p class="text-sm font-medium text-neutral-900">{{ t('admin.partyPapers.uploadDocuments') }}</p>
+        <p class="mt-0.5 text-xs text-neutral-500">{{ t('admin.partyPapers.noUploadAccess') }}</p>
+      </div>
+      <div v-else class="space-y-3 border-t border-neutral-200 pt-4">
         <div>
           <p class="text-sm font-medium text-neutral-900">{{ t('admin.partyPapers.uploadDocuments') }}</p>
           <p class="mt-0.5 text-xs text-neutral-500">{{ t('admin.partyPapers.formHint') }}</p>
@@ -340,7 +407,7 @@ async function save() {
     <template #footer>
       <BaseButton variant="outline" :disabled="saving" @click="close">{{ t('common.close') }}</BaseButton>
       <BaseButton v-if="unsent" :loading="saving" @click="resend">{{ t('admin.partyPapers.uploadAgain') }}</BaseButton>
-      <BaseButton v-else-if="!login" :loading="saving" :disabled="!ready || (showPerson && person.create_login && !person.phone.trim())" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
+      <BaseButton v-else-if="!login" :loading="saving" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
     </template>
   </BaseModal>
 </template>

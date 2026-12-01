@@ -9,6 +9,7 @@ use App\Models\CommuneSeat;
 use App\Models\PartyAgent;
 use App\Models\Position;
 use App\Models\Staff;
+use App\Support\Geography\PlaceMatcher;
 use App\Support\Geography\Places;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Collection;
@@ -43,6 +44,7 @@ final class CommuneMemberImport
         private readonly CommuneMemberLists $lists,
         private readonly PartyPeople $people,
         private readonly PartyPapers $papers,
+        private readonly PlaceMatcher $places,
     ) {}
 
     /**
@@ -151,6 +153,7 @@ final class CommuneMemberImport
             'staff_id' => $staffId,
             // An empty cell keeps what is there.
             ...array_filter(array_intersect_key($row, array_flip(['address', 'office_code', 'remark'])), fn ($v) => $v !== null),
+            ...($row['address'] === null ? [] : ['village_id' => $this->places->villageIn($row['commune_id'], $row['address'])]),
         ];
 
         if ($row['list'] === PartyImportFile::AGENT) {
@@ -160,7 +163,7 @@ final class CommuneMemberImport
                 $agent->commune_id !== $row['commune_id'] => 'moved',
                 default => 'updated',
             };
-            $agent->fill($data)->save();
+            $agent->fill([...$this->leftVillage($agent, $row), ...$data])->save();
 
             return $result;
         }
@@ -172,6 +175,7 @@ final class CommuneMemberImport
             default => 'updated',
         };
         $this->lists->place($member, [
+            ...$this->leftVillage($member, $row),
             ...$data,
             ...($row['education'] === null ? [] : ['education' => $row['education']]),
             'role' => $row['role'],
@@ -179,6 +183,17 @@ final class CommuneMemberImport
         ]);
 
         return $result;
+    }
+
+    /**
+     * Moving to another commune leaves the village picked in the old one.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{village_id?: null}
+     */
+    private function leftVillage(CommuneMember|PartyAgent $person, array $row): array
+    {
+        return $person->exists && $person->commune_id !== $row['commune_id'] ? ['village_id' => null] : [];
     }
 
     /** @param  array<string, mixed>  $row */

@@ -12,6 +12,7 @@ use App\Models\PartyAgent;
 use App\Models\PartyPaper;
 use App\Models\Province;
 use App\Models\Staff;
+use App\Models\Village;
 use App\Services\Party\PartyDocuments;
 use App\Support\Authorization\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -164,6 +165,24 @@ class PartyImportTest extends TestCase
         $this->assertSame([0, 0, 0, 5, 0], [$saved['added'], $saved['agents'], $saved['new_staff'], $saved['updated'], $saved['moved']]);
         $this->assertSame([4, 3, 2, 3], [Staff::query()->count(), CommuneMember::query()->count(), PartyAgent::query()->count(), PartyPaper::query()->count()]);
         $this->assertSame('kept', CommuneMember::query()->where('staff_id', $both->id)->value('education'));
+    }
+
+    public function test_an_imported_address_picks_its_village_and_a_move_leaves_the_old_one(): void
+    {
+        $village = Village::factory()->create(['commune_id' => $this->a->id, 'name_km' => 'ធំត្បូង']);
+        $path = $this->official();
+        $this->save($path, $this->send('import/preview', $path)->assertOk()->json('data'));
+        $this->assertSame([$village->id, $village->id], CommuneMember::query()->whereNotNull('village_id')->pluck('village_id')->all());
+        $this->assertSame([$village->id], PartyAgent::query()->whereNotNull('village_id')->pluck('village_id')->all());
+
+        // The same candidate, in the other commune and with no address.
+        $member = CommuneMember::query()->whereNotNull('village_id')->with('staff')->firstOrFail();
+        $move = $this->workbook(['Candidates' => [
+            ['Province', 'District', 'Commune', 'Type', 'No.', 'Employee code'],
+            ['Phnom Penh', 'Praek Pnov', 'Samraong', 'Full', 1, $member->staff->employee_code],
+        ]]);
+        $this->save($move, $this->send('import/preview', $move)->assertOk()->json('data'));
+        $this->assertSame([$this->b->id, null], [$member->refresh()->commune_id, $member->village_id]);
     }
 
     public function test_people_already_in_staff_are_linked_or_must_be_chosen_and_never_changed(): void

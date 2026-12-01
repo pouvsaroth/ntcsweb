@@ -18,8 +18,12 @@ export interface CommuneMember {
   role: MemberRole
   /** No. in the commune's full or reserve list (1, 2, …). */
   position: number
-  /** As written on the list (the staff record has the official village). */
+  /** The village picked in the commune, or the one `address` names. */
+  village_id: number | null
+  /** Its Khmer name, or what an imported file says. */
   address: string | null
+  /** When they became a party member, yyyy-mm-dd. */
+  joined_on: string | null
   /** Election office where they vote. */
   office_code: string | null
   education: string | null
@@ -71,7 +75,11 @@ export interface CommuneMemberInput {
   role: MemberRole
   /** null = at the end of the list. */
   position: number | null
+  village_id: number | null
+  /** Kept only when there is no village. */
   address: string | null
+  /** yyyy-mm-dd */
+  joined_on: string | null
   office_code: string | null
   education: string | null
   remark: string | null

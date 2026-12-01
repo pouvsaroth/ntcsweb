@@ -41,6 +41,7 @@ return [
         'firstName' => 'First name',
         'lastName' => 'Last name',
         'chooseCommune' => 'Choose a commune.',
+        'chooseVillage' => 'Choose a village in this commune.',
         'alreadyOn' => 'This staff member is already on the list of :commune for :year.',
         'staffNotFound' => 'No staff member has employee code ":code".',
         'staffTwice' => 'Employee code :code is in the file twice.',

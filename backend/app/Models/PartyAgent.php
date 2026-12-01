@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * polling and counting agent in a commune, at an election office, for an
  * election year.
  */
-#[Fillable(['election_year', 'province_id', 'district_id', 'commune_id', 'staff_id', 'address', 'office_code', 'remark'])]
+#[Fillable(['election_year', 'province_id', 'district_id', 'commune_id', 'village_id', 'staff_id', 'address', 'joined_on', 'office_code', 'remark'])]
 class PartyAgent extends Model
 {
     use Auditable;
@@ -29,6 +29,8 @@ class PartyAgent extends Model
             'province_id' => 'integer',
             'district_id' => 'integer',
             'commune_id' => 'integer',
+            'village_id' => 'integer',
+            'joined_on' => 'date',
             'staff_id' => 'integer',
         ];
     }

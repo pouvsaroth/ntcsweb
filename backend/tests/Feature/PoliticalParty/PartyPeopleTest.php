@@ -13,6 +13,7 @@ use App\Models\Province;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Models\Village;
 use App\Support\Authorization\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\HasAcademicAdmin;
@@ -169,6 +170,34 @@ class PartyPeopleTest extends TestCase
 
         // Someone with a login keeps needing a phone.
         $this->putJson("/api/v1/staff/{$id}", ['phone' => ''])->assertJsonValidationErrors('phone');
+    }
+
+    public function test_both_lists_keep_a_village_of_the_commune_and_the_member_date(): void
+    {
+        // 06:30 on 2 December in Cambodia is still 1 December on the server.
+        $this->travelTo('2026-12-01 23:30:00');
+        $village = Village::factory()->create(['commune_id' => $this->commune->id, 'name_km' => 'កណ្ដាល']);
+        $elsewhere = Village::factory()->create();
+
+        foreach (['commune-members', 'party-agents'] as $list) {
+            $url = "/api/v1/{$list}";
+            $row = $this->row([], ['village_id' => $village->id, 'joined_on' => '2026-12-02']);
+            $this->postJson($url, [...$row, 'village_id' => $elsewhere->id])->assertJsonValidationErrors('village_id');
+            $this->postJson($url, [...$row, 'joined_on' => '2026-12-03'])->assertJsonValidationErrors('joined_on');
+            // Nobody is left in Staff when the row is refused.
+            $this->assertSame(0, Staff::query()->whereHas('position', fn ($q) => $q->where('party_role', $list === 'party-agents' ? 'agent' : 'candidate'))->count());
+
+            $saved = $this->postJson($url, $row)->assertCreated()
+                ->assertJsonPath('data.village_id', $village->id)->assertJsonPath('data.address', 'កណ្ដាល')->assertJsonPath('data.joined_on', '2026-12-02')->json('data');
+
+            // Without a village the address sent is kept; one that names a village (however typed) is shown as that village.
+            $change = fn (array $more) => $this->putJson("{$url}/{$saved['id']}", [
+                'election_year' => 2027, 'commune_id' => $this->commune->id, 'role' => 'full', 'staff_id' => $saved['staff']['id'], 'village_id' => null, ...$more,
+            ])->assertOk();
+            $change(['address' => 'អណ្តូង៣'])->assertJsonPath('data.village_id', null)->assertJsonPath('data.address', 'អណ្តូង៣')->assertJsonPath('data.joined_on', null);
+            $change(['address' => 'ភូមិ កណ្តាល'])->assertJsonPath('data.village_id', $village->id);
+            $change(['address' => null])->assertJsonPath('data.village_id', null)->assertJsonPath('data.address', null);
+        }
     }
 
     public function test_both_lists_find_a_name_however_it_is_typed(): void
