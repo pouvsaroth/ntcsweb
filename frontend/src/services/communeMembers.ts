@@ -172,12 +172,12 @@ export const communeMembersService = {
     return { data: result.data, pagination: result.meta?.pagination as LengthAwarePaginationMeta, summary: result.meta?.summary as MemberSummary }
   },
   staffOptions: (year: number) => apiGet<MemberStaffOption[]>('/commune-members/staff-options', { params: { election_year: year } }),
-  /** Saves the row; returns the first password when a login was made (shown once). */
-  async save(id: number | null, input: CommuneMemberInput): Promise<string | null> {
+  /** Saves the row; returns its id, and the first password when a login was made (shown once). */
+  async save(id: number | null, input: CommuneMemberInput): Promise<{ id: number; password: string | null }> {
     const result = id === null
       ? await apiPostWithMeta<CommuneMember>('/commune-members', input)
       : await apiPostWithMeta<CommuneMember>(`/commune-members/${id}`, { ...input, _method: 'PUT' })
-    return (result.meta?.temporary_password as string) ?? null
+    return { id: result.data.id, password: (result.meta?.temporary_password as string) ?? null }
   },
   remove: (id: number) => apiDelete(`/commune-members/${id}`),
   template: () => apiDownload('/commune-members/template', 'commune-members-template.xlsx'),

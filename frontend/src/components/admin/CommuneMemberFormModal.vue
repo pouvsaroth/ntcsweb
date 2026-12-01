@@ -9,9 +9,11 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import SearchableSelect from '@/components/ui/SearchableSelect.vue'
-import { communeMembersService, type CommuneMember, type CommuneMemberInput, type MemberRole, type MemberStaffOption } from '@/services/communeMembers'
-import { partyAgentsService, type PartyAgent, type PartyAgentInput } from '@/services/partyAgents'
+import { candidatePapersService, communeMembersService, type CommuneMember, type CommuneMemberInput, type MemberRole, type MemberStaffOption } from '@/services/communeMembers'
+import { agentPapersService, partyAgentsService, type PartyAgent, type PartyAgentInput } from '@/services/partyAgents'
 import type { PlacePick } from '@/services/partyBranches'
+import { fileSize } from '@/services/partyDocuments'
+import { PAPER_ACCEPT, PAPER_MAX_BYTES, PAPER_MAX_FILES, PAPER_NAME } from '@/services/partyPapers'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 
@@ -21,7 +23,9 @@ import { ApiRequestError } from '@/types/api'
  * person (kept in HRM > Staff with the Candidate or Agent position; a login only when ticked, with their phone number) or someone
  * already in Staff. An employee's own details are changed in HRM > Staff;
  * a party person's can be changed here. Candidates: No. empty = the end of the list; a
- * No. already used moves the others down.
+ * No. already used moves the others down. Files chosen here are uploaded to
+ * their papers once the row is saved; if that fails only the files are sent
+ * again, so nobody is added twice.
  */
 const props = withDefaults(
   defineProps<{ modelValue: boolean; kind?: 'candidate' | 'agent'; member?: CommuneMember | PartyAgent | null; year: number; place: PlacePick }>(),
@@ -47,6 +51,63 @@ const saveError = ref<string | null>(null)
 const saving = ref(false)
 /** After a login was made: whose, and the first password (shown once). */
 const login = ref<{ name: string; password: string } | null>(null)
+
+/** Papers that can be added on this form; all of them are under Upload documents in the list. */
+const FORM_PAPERS = ['id_card', 'other'] as const
+type FormPaper = (typeof FORM_PAPERS)[number]
+/** Chosen, not uploaded yet. */
+const files = reactive<Record<FormPaper, File[]>>({ id_card: [], other: [] })
+const fileError = ref<string | null>(null)
+/** The row was saved but some files were not uploaded: whose, and why. */
+const unsent = ref<{ id: number; name: string; reason: string } | null>(null)
+const canUpload = computed(() => auth.can('commune-members.update'))
+const unsentNames = computed(() => FORM_PAPERS.flatMap((type) => files[type].map((file) => file.name)).join(', '))
+
+function pickFiles(type: FormPaper, event: Event) {
+  const input = event.target as HTMLInputElement
+  const added = [...(input.files ?? [])]
+  input.value = ''
+  // Checked here too: after saving it would be too late to say no.
+  if (added.some((f) => !PAPER_NAME.test(f.name))) fileError.value = t('admin.partyPapers.wrongType')
+  else if (files[type].length + added.length > PAPER_MAX_FILES || added.some((f) => f.size > PAPER_MAX_BYTES)) fileError.value = t('admin.partyPapers.tooBig')
+  else {
+    fileError.value = null
+    files[type].push(...added)
+  }
+}
+
+/** Uploads what was chosen. What was sent is taken off, so trying again sends only the rest. */
+async function sendFiles(id: number, name: string) {
+  const service = isAgent.value ? agentPapersService : candidatePapersService
+  let reason: string | null = null
+  for (const type of FORM_PAPERS) {
+    if (files[type].length === 0) continue
+    try {
+      await service.upload(id, type, files[type])
+      files[type] = []
+    } catch (e) {
+      reason ??= e instanceof ApiRequestError ? (Object.values(e.errors ?? {})[0]?.[0] ?? e.message) : t('admin.partyPapers.saveFailed')
+    }
+  }
+  unsent.value = reason === null ? null : { id, name, reason }
+}
+
+async function resend() {
+  if (!unsent.value || saving.value) return
+  saving.value = true
+  try {
+    await sendFiles(unsent.value.id, unsent.value.name)
+  } finally {
+    saving.value = false
+  }
+  emit('saved')
+  if (!unsent.value && !login.value) emit('update:modelValue', false)
+}
+
+/** Stays open while saving, so files are not left half sent without a word. */
+function close() {
+  if (!saving.value) emit('update:modelValue', false)
+}
 
 /** Editing a candidate / agent (not an employee): their details are on this form. */
 const editsPerson = computed(() => !!props.member?.staff?.party_role)
@@ -111,6 +172,9 @@ watch(
     errors.value = {}
     saveError.value = null
     login.value = null
+    Object.assign(files, { id_card: [], other: [] })
+    fileError.value = null
+    unsent.value = null
     void loadStaff()
   },
   { immediate: true },
@@ -128,6 +192,7 @@ watch(
 )
 
 async function save() {
+  if (saving.value || unsent.value) return
   saving.value = true
   errors.value = {}
   saveError.value = null
@@ -153,10 +218,12 @@ async function save() {
   try {
     const id = props.member?.id ?? null
     const candidate = (): CommuneMemberInput => ({ ...input, role: form.role, position: form.position === '' ? null : Number(form.position), education: form.education.trim() || null })
-    const password = isAgent.value ? await partyAgentsService.save(id, input) : await communeMembersService.save(id, candidate())
+    const name = showPerson.value ? `${person.first_name} ${person.last_name}`.trim() : (picked.value?.name ?? props.member?.staff?.name ?? '')
+    const saved = isAgent.value ? await partyAgentsService.save(id, input) : await communeMembersService.save(id, candidate())
+    if (saved.password) login.value = { name, password: saved.password }
+    await sendFiles(saved.id, name)
     emit('saved')
-    if (password) login.value = { name: `${person.first_name} ${person.last_name}`.trim(), password }
-    else emit('update:modelValue', false)
+    if (!login.value && !unsent.value) emit('update:modelValue', false)
   } catch (e) {
     if (e instanceof ApiRequestError && e.errors) {
       errors.value = e.errors
@@ -169,10 +236,17 @@ async function save() {
 </script>
 
 <template>
-  <BaseModal :model-value="modelValue" size="lg" :title="text(member ? 'edit' : 'add')" @update:model-value="emit('update:modelValue', $event)">
-    <div v-if="login" class="space-y-3">
-      <BaseAlert variant="success">{{ t('admin.communeMembers.loginCreated', { name: login.name }) }}</BaseAlert>
-      <code class="block rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900">{{ login.password }}</code>
+  <BaseModal :model-value="modelValue" size="lg" :title="text(member ? 'edit' : 'add')" @update:model-value="close">
+    <div v-if="login || unsent" class="space-y-3">
+      <template v-if="login">
+        <BaseAlert variant="success">{{ t('admin.communeMembers.loginCreated', { name: login.name }) }}</BaseAlert>
+        <code class="block rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900">{{ login.password }}</code>
+      </template>
+      <BaseAlert v-if="unsent" variant="warning">
+        <p>{{ t('admin.partyPapers.savedNotUploaded', { name: unsent.name }) }}</p>
+        <p class="mt-1 break-words font-medium">{{ unsentNames }}</p>
+        <p class="mt-1">{{ unsent.reason }}</p>
+      </BaseAlert>
     </div>
 
     <form v-else class="space-y-4" @submit.prevent="save">
@@ -229,11 +303,44 @@ async function save() {
         <BaseInput v-if="!isAgent" v-model="form.education" :label="t('admin.communeMembers.education')" :error="errors.education?.[0]" />
         <BaseInput v-model="form.remark" :label="t('admin.communeMembers.remark')" :error="errors.remark?.[0]" />
       </div>
+
+      <div v-if="canUpload" class="space-y-3 border-t border-neutral-200 pt-4">
+        <div>
+          <p class="text-sm font-medium text-neutral-900">{{ t('admin.partyPapers.uploadDocuments') }}</p>
+          <p class="mt-0.5 text-xs text-neutral-500">{{ t('admin.partyPapers.formHint') }}</p>
+          <p v-if="member" class="mt-0.5 text-xs text-neutral-500">{{ t('admin.partyPapers.formEditHint') }}</p>
+        </div>
+        <p v-if="fileError" role="alert" class="text-xs text-danger-600">{{ fileError }}</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div v-for="type in FORM_PAPERS" :key="type" class="min-w-0 rounded-lg border border-neutral-200 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-medium text-neutral-900">{{ t(`admin.partyPapers.types.${type}`) }}</span>
+              <label
+                class="cursor-pointer rounded-md text-sm font-medium text-primary-700 hover:text-primary-800 focus-within:ring-2 focus-within:ring-primary-200"
+                :class="{ 'pointer-events-none opacity-50': saving }"
+              >
+                {{ t('admin.partyPapers.chooseFiles') }}
+                <input type="file" multiple :accept="PAPER_ACCEPT" :disabled="saving" :aria-label="`${t('admin.partyPapers.chooseFiles')}: ${t(`admin.partyPapers.types.${type}`)}`" class="sr-only" @change="pickFiles(type, $event)" />
+              </label>
+            </div>
+            <ul v-if="files[type].length" class="mt-2 space-y-1 border-t border-neutral-100 pt-2">
+              <li v-for="(file, i) in files[type]" :key="i" class="flex items-center justify-between gap-3 text-sm">
+                <span class="min-w-0 truncate text-neutral-700" :title="file.name">{{ file.name }}</span>
+                <span class="flex shrink-0 items-center gap-3">
+                  <span class="text-xs tabular-nums text-neutral-500">{{ fileSize(file.size) }}</span>
+                  <button type="button" :disabled="saving" class="text-xs font-medium text-danger-600 hover:text-red-700 disabled:opacity-50" @click="files[type].splice(i, 1)">{{ t('admin.partyPapers.remove') }}</button>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </form>
 
     <template #footer>
-      <BaseButton variant="outline" @click="emit('update:modelValue', false)">{{ t('common.close') }}</BaseButton>
-      <BaseButton v-if="!login" :loading="saving" :disabled="!ready || (showPerson && person.create_login && !person.phone.trim())" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
+      <BaseButton variant="outline" :disabled="saving" @click="close">{{ t('common.close') }}</BaseButton>
+      <BaseButton v-if="unsent" :loading="saving" @click="resend">{{ t('admin.partyPapers.uploadAgain') }}</BaseButton>
+      <BaseButton v-else-if="!login" :loading="saving" :disabled="!ready || (showPerson && person.create_login && !person.phone.trim())" @click="save">{{ t('admin.communeMembers.save') }}</BaseButton>
     </template>
   </BaseModal>
 </template>

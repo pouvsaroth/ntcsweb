@@ -2,11 +2,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import BaseBadge from '@/components/ui/BaseBadge.vue'
 import { REQUIRED_PAPERS, type PaperType } from '@/services/partyPapers'
 
-/** Candidates & Agents: how many of the papers everyone has to give were received (hover: what is missing). Opens the papers on click. */
-const props = defineProps<{ papers: PaperType[]; labelled?: boolean }>()
+/**
+ * Candidates & Agents: the button that opens someone's papers, to upload or
+ * (view only) to see them, with how many of the papers everyone has to give
+ * were received (hover: what is missing).
+ */
+const props = defineProps<{ papers: PaperType[]; canUpload: boolean }>()
 
 const { t } = useI18n()
 const missing = computed(() => REQUIRED_PAPERS.filter((type) => !props.papers.includes(type)))
@@ -18,9 +21,12 @@ const title = computed(() =>
 </script>
 
 <template>
-  <button type="button" class="rounded-full focus:outline-none focus:ring-2 focus:ring-primary-200" :title="title">
-    <BaseBadge :variant="missing.length ? 'warning' : 'success'" class="whitespace-nowrap">
-      <template v-if="labelled">{{ t('admin.partyPapers.title') }}&nbsp;</template>{{ REQUIRED_PAPERS.length - missing.length }}/{{ REQUIRED_PAPERS.length }}
-    </BaseBadge>
+  <button
+    type="button"
+    class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-primary-700 shadow-sm hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-200"
+    :title="title"
+  >
+    {{ t(canUpload ? 'admin.partyPapers.uploadDocuments' : 'admin.partyPapers.documents') }}
+    <span class="rounded-full px-1.5 tabular-nums" :class="missing.length ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'">{{ REQUIRED_PAPERS.length - missing.length }}/{{ REQUIRED_PAPERS.length }}</span>
   </button>
 </template>

@@ -216,7 +216,7 @@ onMounted(async () => {
             </div>
           </div>
           <div class="mt-2 flex items-center justify-end gap-3">
-            <PartyPapersBadge :papers="row.papers" labelled class="mr-auto" @click="openPapers(row)" />
+            <PartyPapersBadge :papers="row.papers" :can-upload="canUpdate" class="mr-auto" @click="openPapers(row)" />
             <EditIconButton v-if="canUpdate" @click="open(row)" />
             <button v-if="canDelete" type="button" class="text-sm font-medium text-danger-600 hover:text-red-700" @click="remove(row)">{{ t('admin.communeMembers.remove') }}</button>
           </div>
@@ -239,7 +239,7 @@ onMounted(async () => {
           </div>
         </div>
       </template>
-      <template #cell-papers="{ row }"><PartyPapersBadge :papers="row.papers" @click="openPapers(row)" /></template>
+      <template #cell-papers="{ row }"><PartyPapersBadge :papers="row.papers" :can-upload="canUpdate" @click="openPapers(row)" /></template>
       <template #cell-gender="{ row }">
         <p>{{ genderLabel(row.staff?.gender) }}</p>
         <p class="text-xs tabular-nums text-neutral-500">{{ row.staff?.date_of_birth ? formatDate(row.staff.date_of_birth) : '' }}</p>
