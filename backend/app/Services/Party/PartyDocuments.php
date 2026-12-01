@@ -66,12 +66,12 @@ final class PartyDocuments
     ) {}
 
     /**
-     * The pages of one document for a district, or only one of its communes.
+     * The pages of one document for a district, or only some of its communes.
      *
      * `head` is the table's header rows, each cell [text, colspan, rowspan];
      * `signs` are lines [left, right, middle, title font?] under the table.
      *
-     * @param  array{province_id: int, district_id: int, commune_id: int|null}  $place
+     * @param  array{province_id: int, district_id: int, commune_id: int|null, commune_ids?: list<int>}  $place  commune_ids: only these communes (none = all)
      * @param  bool  $withPapers  add the remark and papers columns to the lists
      * @return list<array{name: string, left: list<string>, titles: list<string>, subject: string|null, head: list<list<array{0: string, 1: int, 2: int}>>, widths: list<float>, text: list<int>, rows: list<list<int|string|null>>, totals: list<array{0: string, 1: int}>, notes: int, signs: list<array{0: string|null, 1: string|null, 2: string|null, 3: bool}>}>
      */
@@ -284,25 +284,27 @@ final class PartyDocuments
     }
 
     /**
-     * @param  array{commune_id: int|null, district_id: int}  $place
+     * @param  array{commune_id: int|null, district_id: int, commune_ids?: list<int>}  $place
      * @return Collection<int, CommuneMember>
      */
     private function candidates(int $year, array $place): Collection
     {
         return CommuneMember::query()->where('election_year', $year)->where('district_id', $place['district_id'])
             ->when($place['commune_id'], fn ($q, $id) => $q->where('commune_id', $id))
+            ->when($place['commune_ids'] ?? [], fn ($q, $ids) => $q->whereIn('commune_id', $ids))
             ->with('staff')
             ->orderByRaw("case when role = 'full' then 0 else 1 end")->orderBy('position')->get();
     }
 
     /**
-     * @param  array{commune_id: int|null, district_id: int}  $place
+     * @param  array{commune_id: int|null, district_id: int, commune_ids?: list<int>}  $place
      * @return Collection<int, PartyAgent>
      */
     private function agents(int $year, array $place): Collection
     {
         return PartyAgent::query()->where('election_year', $year)->where('district_id', $place['district_id'])
             ->when($place['commune_id'], fn ($q, $id) => $q->where('commune_id', $id))
+            ->when($place['commune_ids'] ?? [], fn ($q, $ids) => $q->whereIn('commune_id', $ids))
             ->with('staff')
             ->orderByRaw('length(office_code) asc nulls last')->orderBy('office_code')->orderBy('id')->get();
     }

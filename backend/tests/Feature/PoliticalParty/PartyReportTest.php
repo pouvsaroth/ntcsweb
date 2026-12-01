@@ -145,6 +145,35 @@ class PartyReportTest extends TestCase
         $this->assertStringContainsString('Approver', $html);
     }
 
+    public function test_only_the_ticked_communes_are_exported(): void
+    {
+        $this->fill();
+        $c = Commune::factory()->create(['district_id' => $this->district->id, 'name_km' => 'សង្កាត់ព្រែកព្នៅ']);
+        CommuneSeat::query()->create([...$this->at($c), 'seats' => 5]);
+        $this->candidate($c, 'full', 1);
+
+        $sheets = app(PartyDocuments::class)->sheets(2027, [...$this->place(), 'commune_ids' => [$this->a->id, $this->b->id]], 'all', false);
+        $this->assertSame(['របាយការណ៍សរុប', 'ពញាពន់', 'សំរោង', 'ភ្នាក់ងារពញាពន់', 'ភ្នាក់ងារសំរោង'], array_column($sheets, 'name'));
+        $this->assertStringContainsString('២សង្កាត់', $sheets[0]['subject']);
+        $this->assertSame([null, 'សរុប', 3, 3, 1, 1, 1], $sheets[0]['rows'][2]);
+
+        $url = "/api/v1/party-report/export?election_year=2027&district_id={$this->district->id}";
+        $count = fn (string $query) => count(preg_grep('#^xl/worksheets/sheet\d+\.xml$#', array_keys($this->unzip((string) $this->get($url.$query)->assertOk()->getContent()))));
+        $this->assertSame(3, $count('&format=xlsx&document=candidates'));
+        $this->assertSame(2, $count("&format=xlsx&document=candidates&commune_ids[]={$this->a->id}&commune_ids[]={$c->id}"));
+        $one = $this->get("{$url}&format=xlsx&document=all&commune_ids[]={$this->b->id}")->assertOk();
+        $files = $this->unzip((string) $one->getContent());
+        $this->assertCount(3, preg_grep('#^xl/worksheets/sheet\d+\.xml$#', array_keys($files)));
+        $this->assertStringContainsString('សំរោង', $files['xl/worksheets/sheet2.xml']);
+        $this->assertStringNotContainsString('ពញាពន់', implode('', $files));
+
+        // Two ticked communes are two pages, so no image; a commune outside the pick is refused.
+        $this->getJson("{$url}&format=png&document=candidates&commune_ids[]={$this->a->id}&commune_ids[]={$c->id}")->assertJsonValidationErrors('document');
+        $other = Commune::factory()->create(['district_id' => District::factory()->create(['province_id' => $this->district->province_id])->id]);
+        $this->getJson("{$url}&format=xlsx&document=all&commune_ids[]={$this->a->id}&commune_ids[]={$other->id}")->assertJsonValidationErrors('commune_ids');
+        $this->getJson("{$url}&format=xlsx&document=all&commune_id={$this->a->id}&commune_ids[]={$this->b->id}")->assertJsonValidationErrors('commune_ids');
+    }
+
     public function test_excel_keeps_details_as_text_and_takes_the_heading(): void
     {
         $this->fill();

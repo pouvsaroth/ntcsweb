@@ -29,8 +29,8 @@ return [
         'nothing' => 'No rows found. Use the template: Province, District, Commune, then Office code + Office name, or Seats.',
     ],
     'report' => [
-        'choosePlace' => 'Choose a district, and a commune in it if you want only one.',
-        'oneImage' => 'An image is one page. Choose the summary, or a commune and one list.',
+        'choosePlace' => 'Choose a district, and only communes in it.',
+        'oneImage' => 'An image is one page. Choose the summary, or one commune and one list.',
     ],
     'papers' => [
         'removeFirst' => 'This person has paper files. Remove the files before picking another person.',

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\V1\Admin\Concerns\HandlesPartyPeople;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
+use App\Models\Commune;
 use App\Models\CommuneMember;
 use App\Models\PartyReportSetting;
 use App\Services\Party\PartyDocuments;
@@ -51,17 +52,31 @@ final class PartyReportController extends Controller
             'document' => ['required', Rule::in(PartyDocuments::DOCUMENTS)],
             'district_id' => ['required', 'integer'],
             'commune_id' => ['nullable', 'integer'],
+            // The communes ticked in the grid; none = the whole pick.
+            'commune_ids' => ['nullable', 'array', 'max:200'],
+            'commune_ids.*' => ['integer', 'distinct'],
             'papers' => ['nullable', 'boolean'],
         ]);
         $year = $this->year($request);
 
         $communeId = isset($data['commune_id']) ? (int) $data['commune_id'] : null;
+        $ticked = array_map('intval', array_values($data['commune_ids'] ?? []));
+        // Every ticked commune must be in the pick: one outside it is refused, never left out silently.
+        $outside = $ticked !== [] && Commune::query()->whereKey($ticked)->where('district_id', $data['district_id'])
+            ->when($communeId, fn ($q, $id) => $q->whereKey($id))->count() !== count($ticked);
+        if ($outside) {
+            throw ValidationException::withMessages(['commune_ids' => __('party.report.choosePlace')]);
+        }
+        // One ticked commune is the same as picking it.
+        if (count($ticked) === 1) {
+            [$communeId, $ticked] = [$ticked[0], []];
+        }
         $place = $communeId === null ? Places::ancestry('district', (int) $data['district_id']) : Places::ancestry('commune', $communeId);
         if ($place === null || $place['district_id'] !== (int) $data['district_id']) {
             throw ValidationException::withMessages(['district_id' => __('party.report.choosePlace')]);
         }
 
-        $sheets = $documents->sheets($year, $place, $data['document'], $request->boolean('papers'));
+        $sheets = $documents->sheets($year, [...$place, 'commune_ids' => $ticked], $data['document'], $request->boolean('papers'));
         if ($sheets === [] || ($data['format'] === 'png' && count($sheets) > 1)) {
             throw ValidationException::withMessages(['document' => __('party.report.oneImage')]);
         }

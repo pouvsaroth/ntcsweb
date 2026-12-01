@@ -22,7 +22,8 @@ import { ApiRequestError } from '@/types/api'
 /**
  * Political Party > Candidates & Agents, Summary: seats, candidates, agents
  * and missing full candidates per place for an election year, and a picked
- * district's official documents as Excel, PDF (to print) or an image.
+ * district's official documents as Excel, PDF (to print) or an image: all
+ * its communes, or only the ones ticked in the grid.
  */
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -60,6 +61,7 @@ function onYear(value: string) {
 }
 function onPlace(next: PlacePick) {
   place.value = next
+  ticked.value = new Set()
   void load()
 }
 /** Open a province's districts, or a district's communes. */
@@ -71,6 +73,22 @@ function openRow(row: PartySummaryRow) {
 const placeName = (brief: PlaceBrief) => `${brief.name_km} (${brief.name_latin})`
 const pickedName = computed(() => (summary.value?.place ? placeName(summary.value.place) : t('admin.electionOffices.everywhere')))
 const rows = computed(() => summary.value?.rows ?? [])
+
+// --- Communes ticked for the documents (none = all). Documents are per district, so only communes have boxes. ---
+const ticked = ref(new Set<number>())
+const canTick = computed(() => summary.value?.level === 'commune' && place.value.district_id !== '')
+const tickedRows = computed(() => (canTick.value ? rows.value.filter((row) => ticked.value.has(row.place.id)) : []))
+const allTicked = computed(() => rows.value.length > 0 && tickedRows.value.length === rows.value.length)
+const someTicked = computed(() => tickedRows.value.length > 0 && !allTicked.value)
+function tick(id: number, on: boolean) {
+  const next = new Set(ticked.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  ticked.value = next
+}
+function tickAll(on: boolean) {
+  ticked.value = new Set(on ? rows.value.map((row) => row.place.id) : [])
+}
 const totals = computed(() => {
   const counts = summary.value?.totals
   return [
@@ -89,7 +107,7 @@ const withPapers = ref(false)
 const documentOptions = computed(() => PARTY_DOCUMENTS.map((value) => ({ value, label: t(`admin.partyReport.documents.${value}`) })))
 const hasLists = computed(() => documentKind.value !== 'summary')
 /** An image is one page: the summary, or one commune's list. */
-const canImage = computed(() => documentKind.value === 'summary' || (documentKind.value !== 'all' && place.value.commune_id !== ''))
+const canImage = computed(() => documentKind.value === 'summary' || (documentKind.value !== 'all' && (place.value.commune_id !== '' || tickedRows.value.length === 1)))
 const exportError = ref<string | null>(null)
 
 const pdf = ref<{ url: string; name: string } | null>(null)
@@ -109,15 +127,16 @@ function saveAs(url: string, name: string) {
 
 let left = false
 async function exportAs(format: PartyDocumentFormat) {
-  if (progress.percent.value !== null || !place.value.district_id) return
+  // While the grid reloads, its ticks may not match the filters yet.
+  if (progress.percent.value !== null || !place.value.district_id || loading.value) return
   exportError.value = null
   const name = `party-${documentKind.value}-${year.value}.${format}`
-  const title = `${t(`admin.partyReport.documents.${documentKind.value}`)} · ${pickedName.value} · ${year.value}`
+  const title = `${t(`admin.partyReport.documents.${documentKind.value}`)} · ${tickedRows.value.length === 1 ? placeName(tickedRows.value[0]!.place) : pickedName.value} · ${year.value}`
   try {
     progress.creep(t('admin.partyReport.creating'), 85)
     const blob = await partyReportService.export(
       format,
-      { year: year.value, place: place.value, document: documentKind.value, papers: hasLists.value && withPapers.value },
+      { year: year.value, place: place.value, communeIds: tickedRows.value.map((row) => row.place.id), document: documentKind.value, papers: hasLists.value && withPapers.value },
       (fraction) => progress.set(t('admin.partyReport.downloading'), 85 + fraction * 15),
     )
     await progress.done()
@@ -192,11 +211,15 @@ onBeforeUnmount(() => {
           {{ t('admin.partyReport.withPapers') }}
         </label>
         <div class="flex flex-wrap gap-2">
-          <BaseButton variant="outline" :disabled="!place.district_id" @click="exportAs('xlsx')">{{ t('admin.partyReport.excel') }}</BaseButton>
-          <BaseButton variant="outline" :disabled="!place.district_id" @click="exportAs('pdf')">{{ t('admin.partyReport.pdf') }}</BaseButton>
-          <BaseButton variant="outline" :disabled="!place.district_id || !canImage" @click="exportAs('png')">{{ t('admin.partyReport.image') }}</BaseButton>
+          <BaseButton variant="outline" :disabled="!place.district_id || loading" @click="exportAs('xlsx')">{{ t('admin.partyReport.excel') }}</BaseButton>
+          <BaseButton variant="outline" :disabled="!place.district_id || loading" @click="exportAs('pdf')">{{ t('admin.partyReport.pdf') }}</BaseButton>
+          <BaseButton variant="outline" :disabled="!place.district_id || !canImage || loading" @click="exportAs('png')">{{ t('admin.partyReport.image') }}</BaseButton>
         </div>
       </div>
+      <p v-if="tickedRows.length > 0" class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-900">
+        <span>{{ t('admin.partyReport.ticked', { n: tickedRows.length, total: rows.length }) }}</span>
+        <button type="button" class="font-medium underline" @click="tickAll(false)">{{ t('admin.partyReport.untickAll') }}</button>
+      </p>
       <p v-if="place.district_id && !canImage" class="mt-2 text-xs text-neutral-500">{{ t('admin.partyReport.imageHint') }}</p>
       <BaseAlert v-if="exportError" variant="danger" class="mt-3">{{ exportError }}</BaseAlert>
     </div>
@@ -208,8 +231,27 @@ onBeforeUnmount(() => {
     <template v-else-if="summary && rows.length">
       <!-- Cards on small screens (below sm) instead of the table. -->
       <div class="space-y-2 sm:hidden">
+        <label v-if="canTick" class="flex items-center gap-3 px-3 py-1 text-sm font-medium text-neutral-700">
+          <input
+            type="checkbox"
+            :checked="allTicked"
+            :indeterminate.prop="someTicked"
+            class="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+            @change="tickAll(($event.target as HTMLInputElement).checked)"
+          />
+          {{ t('admin.partyReport.tickAll') }}
+        </label>
         <div v-for="row in rows" :key="row.place.id" class="rounded-[--radius-card] border border-neutral-200 bg-white p-3 shadow-[--shadow-card]">
           <button v-if="summary.level !== 'commune'" type="button" class="text-left font-medium text-primary-700" @click="openRow(row)">{{ placeName(row.place) }}</button>
+          <label v-else-if="canTick" class="flex items-center gap-3 font-medium text-neutral-900">
+            <input
+              type="checkbox"
+              :checked="ticked.has(row.place.id)"
+              class="h-4 w-4 shrink-0 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+              @change="tick(row.place.id, ($event.target as HTMLInputElement).checked)"
+            />
+            {{ placeName(row.place) }}
+          </label>
           <p v-else class="font-medium text-neutral-900">{{ placeName(row.place) }}</p>
           <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             <div v-for="key in COUNTS" :key="key" class="flex justify-between gap-2">
@@ -224,6 +266,17 @@ onBeforeUnmount(() => {
         <table class="min-w-full text-sm">
           <thead class="bg-neutral-50 text-xs text-neutral-500">
             <tr>
+              <th v-if="canTick" class="w-10 px-3 py-3 text-left">
+                <input
+                  type="checkbox"
+                  :checked="allTicked"
+                  :indeterminate.prop="someTicked"
+                  :title="t('admin.partyReport.tickAll')"
+                  :aria-label="t('admin.partyReport.tickAll')"
+                  class="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                  @change="tickAll(($event.target as HTMLInputElement).checked)"
+                />
+              </th>
               <th class="px-3 py-3 text-left font-medium">{{ t('admin.partyReport.no') }}</th>
               <th class="px-3 py-3 text-left font-medium">{{ t(`admin.partyLocations.levels.${summary.level}`) }}</th>
               <th v-for="key in COUNTS" :key="key" class="px-3 py-3 text-right font-medium">{{ t(`admin.partyReport.counts.${key}`) }}</th>
@@ -231,6 +284,15 @@ onBeforeUnmount(() => {
           </thead>
           <tbody class="divide-y divide-neutral-100">
             <tr v-for="(row, index) in rows" :key="row.place.id">
+              <td v-if="canTick" class="px-3 py-3">
+                <input
+                  type="checkbox"
+                  :checked="ticked.has(row.place.id)"
+                  :aria-label="placeName(row.place)"
+                  class="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                  @change="tick(row.place.id, ($event.target as HTMLInputElement).checked)"
+                />
+              </td>
               <td class="px-3 py-3 tabular-nums text-neutral-500">{{ index + 1 }}</td>
               <td class="px-3 py-3">
                 <button v-if="summary.level !== 'commune'" type="button" class="text-left font-medium text-primary-700 hover:underline" @click="openRow(row)">{{ placeName(row.place) }}</button>
@@ -241,6 +303,7 @@ onBeforeUnmount(() => {
           </tbody>
           <tfoot class="border-t border-neutral-200 bg-neutral-50 font-semibold text-neutral-900">
             <tr>
+              <td v-if="canTick" class="px-3 py-3"></td>
               <td class="px-3 py-3"></td>
               <td class="px-3 py-3">{{ t('admin.partyReport.total') }}</td>
               <td v-for="key in COUNTS" :key="key" class="px-3 py-3 text-right tabular-nums" :class="key === 'shortage' && summary.totals[key] > 0 ? 'text-danger-600' : ''">{{ summary.totals[key] }}</td>

@@ -42,6 +42,8 @@ export type PartyDocumentFormat = 'xlsx' | 'pdf' | 'png'
 export interface PartyExport {
   year: number
   place: PlacePick
+  /** The communes ticked in the grid; empty = the whole pick. */
+  communeIds: number[]
   document: PartyDocumentKind
   papers: boolean
 }
@@ -51,10 +53,11 @@ export const partyReportService = {
     apiGet<PartySummary>('/party-report/summary', {
       params: { election_year: year, province_id: place.province_id || undefined, district_id: place.district_id || undefined, commune_id: place.commune_id || undefined },
     }),
-  /** One document for the picked district, or only its picked commune. */
-  export(format: PartyDocumentFormat, { year, place, document, papers }: PartyExport, onProgress?: (fraction: number) => void): Promise<Blob> {
+  /** One document for the picked district, or only its picked or ticked communes. */
+  export(format: PartyDocumentFormat, { year, place, communeIds, document, papers }: PartyExport, onProgress?: (fraction: number) => void): Promise<Blob> {
     const query = new URLSearchParams({ format, document, election_year: String(year), district_id: place.district_id, papers: papers ? '1' : '0' })
     if (place.commune_id) query.set('commune_id', place.commune_id)
+    for (const id of communeIds) query.append('commune_ids[]', String(id))
     return apiGetBlob(`/party-report/export?${query}`, onProgress)
   },
   settings: () => apiGet<PartyReportSettings>('/party-report/settings'),

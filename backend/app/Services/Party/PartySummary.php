@@ -25,7 +25,7 @@ final class PartySummary
      * Places with no seats, candidates or agents are left out, except a
      * picked district's communes (all are listed).
      *
-     * @param  array{province_id?: int|null, district_id?: int|null, commune_id?: int|null}  $picked
+     * @param  array{province_id?: int|null, district_id?: int|null, commune_id?: int|null, commune_ids?: list<int>}  $picked  commune_ids: only these communes (none = all)
      * @return array{level: string, rows: list<array<string, mixed>>, totals: array<string, int>}
      */
     public function build(int $year, array $picked): array
@@ -51,6 +51,7 @@ final class PartySummary
         if ($level === 'commune') {
             $all = Commune::query()->with('district:id,province_id')
                 ->when(! empty($picked['commune_id']), fn (Builder $q) => $q->whereKey($picked['commune_id']))
+                ->when(! empty($picked['commune_ids']), fn (Builder $q) => $q->whereKey($picked['commune_ids']))
                 ->when(! empty($picked['district_id']), fn (Builder $q) => $q->where('district_id', $picked['district_id']))
                 ->when(! empty($picked['province_id']), fn (Builder $q) => $q->whereHas('district', fn (Builder $d) => $d->where('province_id', $picked['province_id'])))
                 ->get(['id', 'district_id']);
@@ -104,7 +105,7 @@ final class PartySummary
 
     /**
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $query
-     * @param  array<string, int|null>  $picked
+     * @param  array<string, int|list<int>|null>  $picked
      * @return Builder<covariant \Illuminate\Database\Eloquent\Model>
      */
     private function scoped(Builder $query, int $year, array $picked): Builder
@@ -115,6 +116,9 @@ final class PartySummary
             if (! empty($picked[$key])) {
                 $query->where("{$table}.{$key}", $picked[$key]);
             }
+        }
+        if (! empty($picked['commune_ids'])) {
+            $query->whereIn("{$table}.commune_id", $picked['commune_ids']);
         }
 
         return $query;
