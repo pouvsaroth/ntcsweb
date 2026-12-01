@@ -28,6 +28,10 @@ return [
         'notFound' => ':level ":name" was not found (check the spelling, or use its code).',
         'nothing' => 'No rows found. Use the template: Province, District, Commune, then Office code + Office name, or Seats.',
     ],
+    'papers' => [
+        'removeFirst' => 'This person has paper files. Remove the files before picking another person.',
+        'hasFiles' => 'This paper has files. Remove them before unticking it.',
+    ],
     'members' => [
         'editInStaff' => 'This person is an employee. Change their details in HRM > Staff.',
         'firstName' => 'First name',

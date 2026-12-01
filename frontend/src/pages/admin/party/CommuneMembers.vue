@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import CommuneMemberFormModal from '@/components/admin/CommuneMemberFormModal.vue'
 import CommuneMemberImportModal from '@/components/admin/CommuneMemberImportModal.vue'
+import PartyPapersModal from '@/components/admin/PartyPapersModal.vue'
 import PlaceSelects from '@/components/admin/PlaceSelects.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
@@ -14,9 +15,10 @@ import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import EditIconButton from '@/components/ui/EditIconButton.vue'
 import { usePaginatedResource } from '@/composables/usePaginatedResource'
-import { communeMembersService, type CommuneMember, type MemberSummary } from '@/services/communeMembers'
+import { candidatePapersService, communeMembersService, type CommuneMember, type MemberSummary } from '@/services/communeMembers'
 import type { PlacePick } from '@/services/partyBranches'
 import type { PlaceBrief } from '@/services/partyLocations'
+import { REQUIRED_PAPERS } from '@/services/partyPapers'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
 import { ApiRequestError } from '@/types/api'
@@ -58,6 +60,12 @@ const roleOptions = computed(() => [
   { value: 'reserve', label: t('admin.communeMembers.roles.reserve') },
 ])
 
+const papers = ref('')
+const paperOptions = computed(() => [
+  { value: '', label: t('admin.partyPapers.filters.all') },
+  ...(['missing', 'complete', 'no_id_card', 'no_office', 'no_membership_form'] as const).map((value) => ({ value, label: t(`admin.partyPapers.filters.${value}`) })),
+])
+
 function onPlace(next: PlacePick) {
   for (const key of ['province_id', 'district_id', 'commune_id'] as const) {
     if (place.value[key] !== next[key]) setFilter(key, next[key] || undefined)
@@ -71,6 +79,10 @@ function onYear(value: string) {
 function onRole(value: string) {
   role.value = value
   setFilter('role', value || undefined)
+}
+function onPapers(value: string) {
+  papers.value = value
+  setFilter('papers', value || undefined)
 }
 function onSearch(value: string) {
   search.value = value
@@ -101,6 +113,7 @@ const addressText = (row: CommuneMember) => row.address || villageText(row)
 const columns = computed(() => [
   { key: 'no', label: t('admin.communeMembers.no') },
   { key: 'name', label: t('admin.communeMembers.name') },
+  { key: 'papers', label: t('admin.partyPapers.title') },
   { key: 'gender', label: t('admin.communeMembers.genderBirth') },
   { key: 'national_id', label: t('admin.communeMembers.idCard') },
   { key: 'phone', label: t('admin.communeMembers.phone') },
@@ -110,6 +123,19 @@ const columns = computed(() => [
   ...(place.value.commune_id ? [] : [{ key: 'commune', label: t('admin.partyLocations.levels.commune') }]),
   ...(canManage.value ? [{ key: 'actions', label: '', align: 'text-right' }] : []),
 ])
+
+/** How many of the papers everyone has to give were received. */
+const paperCount = (row: CommuneMember) => REQUIRED_PAPERS.filter((type) => row.papers.includes(type)).length
+const papersTitle = (row: CommuneMember) => {
+  const missing = REQUIRED_PAPERS.filter((type) => !row.papers.includes(type))
+  return missing.length ? t('admin.partyPapers.missingList', { papers: missing.map((type) => t(`admin.partyPapers.types.${type}`)).join(', ') }) : t('admin.partyPapers.filters.complete')
+}
+const papersOpen = ref(false)
+const papersOf = ref<CommuneMember | null>(null)
+function openPapers(member: CommuneMember) {
+  papersOf.value = member
+  papersOpen.value = true
+}
 
 const formOpen = ref(false)
 const editing = ref<CommuneMember | null>(null)
@@ -185,7 +211,7 @@ onMounted(async () => {
       </BaseAlert>
     </div>
 
-    <div class="mb-3 grid gap-3 sm:grid-cols-[1fr_12rem]">
+    <div class="mb-3 grid gap-3 sm:grid-cols-[1fr_12rem_14rem]">
       <input
         type="search"
         :value="search"
@@ -194,6 +220,7 @@ onMounted(async () => {
         @input="onSearch(($event.target as HTMLInputElement).value)"
       />
       <BaseSelect :model-value="role" :options="roleOptions" @update:model-value="onRole" />
+      <BaseSelect :model-value="papers" :options="paperOptions" @update:model-value="onPapers" />
     </div>
 
     <BaseAlert v-if="error || actionError" variant="danger" class="mb-4">{{ error || actionError }}</BaseAlert>
@@ -223,7 +250,10 @@ onMounted(async () => {
               <BaseBadge v-if="row.staff?.left" variant="warning" class="mt-1">{{ t('admin.communeMembers.left') }}</BaseBadge>
             </div>
           </div>
-          <div v-if="canManage" class="mt-2 flex items-center justify-end gap-3">
+          <div class="mt-2 flex items-center justify-end gap-3">
+            <button type="button" class="mr-auto rounded-full focus:outline-none focus:ring-2 focus:ring-primary-200" :title="papersTitle(row)" @click="openPapers(row)">
+              <BaseBadge :variant="paperCount(row) === REQUIRED_PAPERS.length ? 'success' : 'warning'" class="whitespace-nowrap">{{ t('admin.partyPapers.title') }} {{ paperCount(row) }}/{{ REQUIRED_PAPERS.length }}</BaseBadge>
+            </button>
             <EditIconButton v-if="canUpdate" @click="open(row)" />
             <button v-if="canDelete" type="button" class="text-sm font-medium text-danger-600 hover:text-red-700" @click="remove(row)">{{ t('admin.communeMembers.remove') }}</button>
           </div>
@@ -260,6 +290,11 @@ onMounted(async () => {
         <p>{{ row.education ?? '—' }}</p>
         <p v-if="row.remark" class="max-w-48 whitespace-normal text-xs text-neutral-500">{{ row.remark }}</p>
       </template>
+      <template #cell-papers="{ row }">
+        <button type="button" class="rounded-full focus:outline-none focus:ring-2 focus:ring-primary-200" :title="papersTitle(row)" @click="openPapers(row)">
+          <BaseBadge :variant="paperCount(row) === REQUIRED_PAPERS.length ? 'success' : 'warning'" class="whitespace-nowrap">{{ paperCount(row) }}/{{ REQUIRED_PAPERS.length }}</BaseBadge>
+        </button>
+      </template>
       <template #cell-commune="{ row }"><span class="block min-w-40 max-w-xs whitespace-normal text-sm text-neutral-700">{{ placeText(row) }}</span></template>
       <template #cell-actions="{ row }">
         <div class="flex items-center justify-end gap-3">
@@ -272,6 +307,7 @@ onMounted(async () => {
     <BasePagination v-if="meta" :meta="meta" sticky class="mt-4" @update:page="setPage" />
 
     <CommuneMemberFormModal v-model="formOpen" :member="editing" :year="year" :place="place" @saved="reload" />
+    <PartyPapersModal v-model="papersOpen" :owner-id="papersOf?.id ?? null" :name="papersOf?.staff?.name ?? ''" :service="candidatePapersService" :can-edit="canUpdate" @changed="fetch" />
     <CommuneMemberImportModal v-model="importOpen" :year="year" @imported="onImported" />
   </div>
 </template>

@@ -1,6 +1,7 @@
 import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost, apiPostWithMeta } from '@/services/http'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { PlaceBrief } from '@/services/partyLocations'
+import { papersService, type PaperType } from '@/services/partyPapers'
 import type { PartyRole } from '@/services/positions'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
@@ -23,6 +24,8 @@ export interface CommuneMember {
   office_code: string | null
   education: string | null
   remark: string | null
+  /** The papers received for this election year. */
+  papers: PaperType[]
   /** From the staff record (an employee's is edited in HRM > Staff only). */
   staff: {
     id: number
@@ -103,6 +106,9 @@ export interface MemberImportResult {
 
 /** The year, place picks and role go as plain query params. */
 const listParams = (query: PaginatedQuery) => ({ page: query.page, per_page: query.per_page, search: query.search, ...query.filter })
+
+/** Each candidate's papers, by the row's id. */
+export const candidatePapersService = papersService('/commune-members')
 
 export const communeMembersService = {
   years: () => apiGet<number[]>('/commune-members/years'),

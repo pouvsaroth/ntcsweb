@@ -14,6 +14,7 @@ use App\Models\Village;
 use App\Rules\UniqueAccountIdentity;
 use App\Services\Party\CommuneMemberImport;
 use App\Services\Party\CommuneMemberLists;
+use App\Services\Party\PartyPapers;
 use App\Services\Party\PartyPeople;
 use App\Support\Authorization\Permissions;
 use App\Support\Geography\Places;
@@ -47,6 +48,7 @@ final class CommuneMemberController extends Controller
     public function __construct(
         private readonly CommuneMemberLists $lists,
         private readonly PartyPeople $people,
+        private readonly PartyPapers $papers,
     ) {}
 
     /** Election years that have members, newest first. */
@@ -62,10 +64,14 @@ final class CommuneMemberController extends Controller
     {
         $this->authorize('viewAny', CommuneMember::class);
         $year = $this->year($request);
-        $request->validate(['role' => ['nullable', Rule::in(CommuneMember::ROLES)]]);
+        $request->validate([
+            'role' => ['nullable', Rule::in(CommuneMember::ROLES)],
+            'papers' => ['nullable', Rule::in(PartyPapers::FILTERS)],
+        ]);
 
         $query = $this->scoped(CommuneMember::query()->where('commune_members.election_year', $year), $request)
             ->when($request->filled('role'), fn (Builder $q) => $q->where('role', $request->string('role')->toString()))
+            ->when($request->filled('papers'), fn (Builder $q) => $this->papers->filter($q, $request->string('papers')->toString()))
             ->when($request->filled('search'), function (Builder $q) use ($request) {
                 $term = '%'.str_replace(['%', '_'], ['\%', '\_'], trim((string) $request->input('search'))).'%';
                 $q->where(fn (Builder $any) => $any->whereHas('staff', fn (Builder $s) => $s->where(fn (Builder $w) => $w
@@ -161,6 +167,18 @@ final class CommuneMemberController extends Controller
             $password = $person === null ? null
                 : $this->people->update($communeMember->staff, $person['details'], $person['create_login']);
 
+            // Papers are kept by person and year. Another person picked: the
+            // old one's ticks go, but never their files without a word.
+            [$oldYear, $oldStaffId] = [$communeMember->election_year, $communeMember->staff_id];
+            if ($oldStaffId !== $data['staff_id']) {
+                if ($this->papers->hasFiles($oldYear, $oldStaffId)) {
+                    throw ValidationException::withMessages(['staff_id' => __('party.papers.removeFirst')]);
+                }
+                $this->papers->removeAll($oldYear, $oldStaffId);
+            } elseif ($oldYear !== $data['election_year']) {
+                $this->papers->moveYear($oldStaffId, $oldYear, $data['election_year']);
+            }
+
             return [$this->lists->place($communeMember, $data), $password];
         });
 
@@ -173,6 +191,7 @@ final class CommuneMemberController extends Controller
 
         DB::connection('tenant')->transaction(function () use ($communeMember) {
             $communeMember->delete();
+            $this->papers->removeAll($communeMember->election_year, $communeMember->staff_id);
             $this->lists->renumber($communeMember->election_year, $communeMember->commune_id, $communeMember->role);
         });
 
@@ -354,7 +373,9 @@ final class CommuneMemberController extends Controller
         $codes = $members->map(fn (CommuneMember $m) => $m->staff?->village_code)->filter()->unique()->values();
         $villages = $codes->isEmpty() ? collect() : Village::query()->whereIn('code', $codes)->get(['code', 'name_km', 'name_latin'])->keyBy('code');
 
-        return $members->map(function (CommuneMember $m) use ($names, $villages) {
+        $papers = $this->papers->received($members);
+
+        return $members->map(function (CommuneMember $m) use ($names, $villages, $papers) {
             $s = $m->staff;
             $village = $s?->village_code ? $villages->get($s->village_code) : null;
 
@@ -368,6 +389,7 @@ final class CommuneMemberController extends Controller
                 'office_code' => $m->office_code,
                 'education' => $m->education,
                 'remark' => $m->remark,
+                'papers' => $papers($m->election_year, $m->staff_id),
                 'staff' => $s === null ? null : [
                     'id' => $s->id,
                     'employee_code' => $s->employee_code,

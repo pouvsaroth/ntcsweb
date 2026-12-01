@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\FundController;
 use App\Http\Controllers\Api\V1\Admin\FundEntryListController;
 use App\Http\Controllers\Api\V1\Admin\CommuneMemberController;
+use App\Http\Controllers\Api\V1\Admin\CommuneMemberPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyDocumentController;
 use App\Http\Controllers\Api\V1\Admin\ElectionOfficeController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\FundProviderController;
 use App\Http\Controllers\Api\V1\Admin\FundTypeController;
 use App\Http\Controllers\Api\V1\Admin\FundReportController;
 use App\Http\Controllers\Api\V1\Admin\FundProvidersByMonthController;
+use App\Models\PartyPaper;
 use App\Support\Staff\StaffRecordKinds;
 use App\Http\Controllers\Api\V1\Admin\AcademicProgramController;
 use App\Http\Controllers\Api\V1\Admin\AcademicReportController;
@@ -1119,6 +1121,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('commune-members/template', [CommuneMemberController::class, 'template'])->name('commune-members.template');
         Route::post('commune-members/import', [CommuneMemberController::class, 'import'])->name('commune-members.import');
         Route::apiResource('commune-members', CommuneMemberController::class)->except('show');
+        // Their papers (ID card, office, membership form, other): ticks and private files.
+        Route::get('commune-members/{commune_member}/papers', [CommuneMemberPaperController::class, 'index'])->name('commune-members.papers.index');
+        Route::put('commune-members/{commune_member}/papers/{type}', [CommuneMemberPaperController::class, 'update'])->whereIn('type', PartyPaper::TYPES)->name('commune-members.papers.update');
+        Route::post('commune-members/{commune_member}/papers/{type}/files', [CommuneMemberPaperController::class, 'storeFiles'])->whereIn('type', PartyPaper::TYPES)->name('commune-members.papers.files.store');
+        Route::get('commune-members/{commune_member}/paper-files/{file}', [CommuneMemberPaperController::class, 'download'])->whereNumber('file')->name('commune-members.papers.files.download');
+        Route::delete('commune-members/{commune_member}/paper-files/{file}', [CommuneMemberPaperController::class, 'destroyFile'])->whereNumber('file')->name('commune-members.papers.files.destroy');
         // Political Party > Documents: private files in folders (never published) — see PartyDocumentController.
         Route::get('party-documents', [PartyDocumentController::class, 'index'])->name('party-documents.index');
         Route::get('party-documents/folder-tree', [PartyDocumentController::class, 'tree'])->name('party-documents.tree');
