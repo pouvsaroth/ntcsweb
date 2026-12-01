@@ -69,18 +69,25 @@ trait HandlesPartyPeople
     }
 
     /**
-     * By name, employee code, phone, ID card or election office.
+     * By name, employee code, phone, ID card or election office. A full name
+     * is found with or without spaces and with either part first: Khmer names
+     * are often typed as one word, and pasted ones can hide invisible spaces.
      *
      * @param  Builder<covariant Model>  $query
      */
     private function searchPeople(Builder $query, string $search): void
     {
-        $term = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($search)).'%';
+        $like = fn (string $text) => '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $text).'%';
+        $term = $like(trim($search));
+        $name = (string) preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{FEFF}]+/u', '', $search);
+        $joined = fn (string $first, string $second) => "regexp_replace(concat({$first}, {$second}), '[\\s\\u00A0\\u200B-\\u200D\\uFEFF]+', '', 'g') ilike ?";
         $query->where(fn (Builder $any) => $any->whereHas('staff', fn (Builder $s) => $s->where(fn (Builder $w) => $w
             ->where('first_name', 'ilike', $term)->orWhere('last_name', 'ilike', $term)
             ->orWhere('other_name', 'ilike', $term)->orWhere('employee_code', 'ilike', $term)
             ->orWhere('phone', 'ilike', $term)->orWhere('national_id', 'ilike', $term)
-            ->orWhereRaw("concat_ws(' ', first_name, last_name) ilike ?", [$term])))
+            ->when($name !== '', fn (Builder $n) => $n
+                ->orWhereRaw($joined('first_name', 'last_name'), [$like($name)])
+                ->orWhereRaw($joined('last_name', 'first_name'), [$like($name)]))))
             ->orWhere('office_code', 'ilike', $term));
     }
 

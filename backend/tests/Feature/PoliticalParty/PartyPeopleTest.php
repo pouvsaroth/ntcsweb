@@ -7,6 +7,7 @@ namespace Tests\Feature\PoliticalParty;
 use App\Models\Commune;
 use App\Models\CommuneMember;
 use App\Models\District;
+use App\Models\PartyAgent;
 use App\Models\Position;
 use App\Models\Province;
 use App\Models\Role;
@@ -168,5 +169,28 @@ class PartyPeopleTest extends TestCase
 
         // Someone with a login keeps needing a phone.
         $this->putJson("/api/v1/staff/{$id}", ['phone' => ''])->assertJsonValidationErrors('phone');
+    }
+
+    public function test_both_lists_find_a_name_however_it_is_typed(): void
+    {
+        $place = ['election_year' => 2027, 'province_id' => $this->commune->district->province_id, 'district_id' => $this->commune->district_id, 'commune_id' => $this->commune->id];
+        // The second person's name has an invisible space (U+200B), as pasted Khmer text can.
+        $people = collect([['សុខ', 'ដារ៉ា'], ["ចាន់\u{200B}", 'ធីតា'], ['កែវ', 'សុភា']])
+            ->map(fn (array $name) => Staff::factory()->create(['first_name' => $name[0], 'last_name' => $name[1], 'other_name' => null]));
+        foreach ($people as $i => $person) {
+            CommuneMember::query()->create([...$place, 'role' => 'full', 'position' => $i + 1, 'staff_id' => $person->id]);
+            PartyAgent::query()->create([...$place, 'staff_id' => $person->id]);
+        }
+
+        foreach (['commune-members', 'party-agents'] as $list) {
+            $found = fn (string $search) => array_column(array_column($this->getJson("/api/v1/{$list}?election_year=2027&search=".urlencode($search))->assertOk()->json('data'), 'staff'), 'id');
+            foreach (['សុខ ដារ៉ា', 'សុខដារ៉ា', 'ដារ៉ា សុខ', 'ដារ៉ាសុខ', 'សុខ  ដារ៉ា', "សុខ\u{200B}ដារ៉ា", "សុខ\u{00A0}ដារ៉ា", 'ដារ៉ា'] as $typed) {
+                $this->assertSame([$people[0]->id], $found($typed), "{$list}: {$typed}");
+            }
+            $this->assertSame([$people[1]->id], $found('ចាន់ធីតា'));
+            // Wildcards are plain characters; only invisible spaces is an empty search (TrimStrings).
+            $this->assertSame([], $found('សុខ%ដារ៉ា'));
+            $this->assertCount(3, $found("\u{200B}\u{200B}\u{200B}"));
+        }
     }
 }
