@@ -120,6 +120,7 @@ export const TAB_CATALOG: TabBar[] = [
   bar('adminNav.items.invoices', [
     { to: '/admin/invoices', labelKey: 'admin.invoices.title', permission: 'invoices.view' },
     { to: '/admin/invoices/monthly', labelKey: 'admin.invoices.monthlyTab', permission: 'invoices.view' },
+    { to: '/admin/invoices/left-owing', labelKey: 'admin.leftOwing.title', permission: 'invoices.view' },
     { to: '/admin/invoices/discount-codes', labelKey: 'admin.discountCodes.tab', permission: 'discount-codes.view' },
     { to: '/admin/invoices/discount-students', labelKey: 'admin.discountStudents.tab', permission: 'discount-codes.view' },
   ]),

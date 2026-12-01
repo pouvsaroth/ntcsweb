@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import LeavingInvoices from '@/components/admin/LeavingInvoices.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -14,10 +15,8 @@ import {
   type Enrollment,
   type EnrollmentStatus,
 } from '@/services/enrollments'
-import { invoicesService, type Invoice } from '@/services/invoices'
-import { useAuthStore } from '@/stores/auth'
+import type { CloseInvoice } from '@/services/leavingDebts'
 import { ApiRequestError } from '@/types/api'
-import { formatMoney } from '@/utils/currency'
 import { todayIso } from '@/utils/certificate'
 import { formatDate } from '@/utils/date'
 
@@ -29,7 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
 
 const { t } = useI18n()
-const auth = useAuthStore()
 
 function statusKey(status: EnrollmentStatus): string {
   return status
@@ -68,42 +66,13 @@ const startHint = computed(() =>
 const reasonRequired = computed(() => enrollmentStatusesRequiringReason.includes(form.status))
 
 // --- Unpaid invoices ---------------------------------------------------------
-// Changing the status never touches the student's invoices (see
-// EnrollmentService::changeStatus()), so when staff stop/suspend/mark a
-// student abandoned, any money still owed is shown right here — otherwise the
-// debt is easy to forget once the student leaves the Studying lists.
-// Needs invoices.view; without it the section just doesn't appear.
+// Changing the status never touches the student's invoices by itself, so
+// money still owed is shown right here — otherwise the debt is easy to forget
+// once the student leaves the Studying lists. Abandoned and Stopped can also
+// choose invoices not to collect; Suspended students may come back.
 
-const canViewInvoices = computed(() => auth.can('invoices.view'))
-const unpaidInvoices = ref<Invoice[]>([])
-const unpaidLoading = ref(false)
-
-/** Owed per currency — a student can have both USD and KHR invoices. */
-const unpaidTotals = computed(() => {
-  const totals = new Map<Invoice['currency'], number>()
-  for (const invoice of unpaidInvoices.value) totals.set(invoice.currency, (totals.get(invoice.currency) ?? 0) + invoice.balance)
-  return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')
-})
-
-async function loadUnpaidInvoices(studentId: number) {
-  unpaidInvoices.value = []
-  if (!canViewInvoices.value) return
-
-  unpaidLoading.value = true
-  try {
-    const result = await invoicesService.list({
-      page: 1,
-      per_page: 50,
-      sort: 'invoice_date',
-      filter: { student_id: String(studentId), status: 'ISSUED,PARTIALLY_PAID,OVERDUE' },
-    })
-    unpaidInvoices.value = result.data
-  } catch {
-    // Not worth blocking the status change over — the section stays empty.
-  } finally {
-    unpaidLoading.value = false
-  }
-}
+const leaving = computed(() => form.status === 'abandoned' || form.status === 'stopped')
+const closeInvoices = ref<CloseInvoice[]>([])
 
 watch(
   () => [props.modelValue, props.enrollment] as const,
@@ -120,7 +89,7 @@ watch(
     errors.value = {}
     generalError.value = null
     clearedTableName.value = null
-    void loadUnpaidInvoices(enrollment.student.id)
+    closeInvoices.value = []
   },
   { immediate: true },
 )
@@ -138,6 +107,7 @@ async function submit() {
       reason: reasonRequired.value ? form.reason : null,
       effective_date: reasonRequired.value ? form.effective_date : null,
       start_study_on: startRequired.value ? form.start_study_on || null : null,
+      ...(leaving.value && closeInvoices.value.length ? { close_invoices: closeInvoices.value } : {}),
     })
     emit('saved')
 
@@ -206,24 +176,14 @@ async function submit() {
           :error="errors.effective_date?.[0]"
         />
 
-        <template v-if="canViewInvoices && !unpaidLoading">
-          <BaseAlert v-if="unpaidInvoices.length > 0" variant="warning">
-            <p class="font-semibold">
-              {{ t('admin.enrollments.unpaidInvoicesTitle', { count: unpaidInvoices.length, total: unpaidTotals }) }}
-            </p>
-            <ul class="mt-2 space-y-1">
-              <li v-for="invoice in unpaidInvoices" :key="invoice.id" class="flex items-center justify-between gap-3">
-                <a :href="`/admin/invoices/${invoice.id}`" target="_blank" rel="noopener" class="font-medium text-primary-700 hover:underline">
-                  {{ invoice.invoice_number }}
-                </a>
-                <span class="text-neutral-500">{{ formatDate(invoice.invoice_date) }}</span>
-                <span class="font-medium text-danger-600">{{ formatMoney(invoice.balance, invoice.currency) }}</span>
-              </li>
-            </ul>
-            <p class="mt-2 text-xs">{{ t('admin.enrollments.unpaidInvoicesHint') }}</p>
-          </BaseAlert>
-          <p v-else class="text-sm text-neutral-500">{{ t('admin.enrollments.noUnpaidInvoices') }}</p>
-        </template>
+        <LeavingInvoices
+          v-if="modelValue"
+          v-model="closeInvoices"
+          :student-id="enrollment.student.id"
+          :ending="[enrollment.id]"
+          :leaving="leaving"
+          :error="errors.close_invoices?.[0]"
+        />
       </template>
     </form>
 

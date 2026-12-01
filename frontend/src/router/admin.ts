@@ -1046,6 +1046,13 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'adminNav.items.invoices' },
   },
   {
+    // Left but still owes: students who left a course or the school with money still owed.
+    path: 'invoices/left-owing',
+    name: 'admin.invoices.left-owing',
+    component: () => import('@/pages/admin/LeftOwing.vue'),
+    meta: { permission: 'invoices.view', titleKey: 'adminNav.items.invoices' },
+  },
+  {
     path: 'invoices/discount-codes',
     name: 'admin.invoices.discount-codes',
     component: () => import('@/pages/admin/DiscountCodes.vue'),

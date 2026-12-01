@@ -2,6 +2,7 @@ import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPatch, apiPost, apiP
 import type { AcademicProgram } from '@/services/academicPrograms'
 import type { SchoolClass } from '@/services/classes'
 import type { CoursePackage } from '@/services/coursePackages'
+import type { CloseInvoice } from '@/services/leavingDebts'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
@@ -171,7 +172,7 @@ export const enrollmentsService = {
   /** Reseats a student within their current class only — see ChangeEnrollmentTableRequest on the backend for why this can never touch class/course. */
   changeTable: (id: number, tableId: number | null) => apiPatch<Enrollment>(`/enrollments/${id}/table`, { table_id: tableId }),
 
-  changeStatus: (id: number, input: { status: EnrollmentStatus; reason?: string | null; effective_date?: string | null; start_study_on?: string | null }) =>
+  changeStatus: (id: number, input: { status: EnrollmentStatus; reason?: string | null; effective_date?: string | null; start_study_on?: string | null; close_invoices?: CloseInvoice[] }) =>
     apiPost<Enrollment>(`/enrollments/${id}/status`, input),
 
   statusHistory: (id: number) =>

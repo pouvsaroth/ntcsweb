@@ -95,4 +95,5 @@ return [
     'exchange_rate' => 'Exchange rate',
     'rate_from' => 'from :date',
     'no_rate' => 'No exchange rate entered yet, so the other currency cannot be shown.',
+    'leavingChanged' => 'An unpaid invoice has changed. Close this window, open it again and check the invoices.',
 ];

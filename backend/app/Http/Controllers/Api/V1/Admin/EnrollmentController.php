@@ -21,8 +21,9 @@ use App\Models\SchoolClass;
 use App\Models\Staff;
 use App\Platform\Billing\StudentLimit;
 use App\Services\Academic\EnrollmentService;
-use App\Support\Authorization\Permissions;
+use App\Services\Billing\LeavingDebts;
 use App\Support\Authorization\ClassAccess;
+use App\Support\Authorization\Permissions;
 use App\Support\Query\ApiQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -322,9 +323,9 @@ final class EnrollmentController extends Controller
         ]);
     }
 
-    public function changeStatus(ChangeEnrollmentStatusRequest $request, Enrollment $enrollment): JsonResponse
+    public function changeStatus(ChangeEnrollmentStatusRequest $request, Enrollment $enrollment, LeavingDebts $debts): JsonResponse
     {
-        $enrollment = $this->enrollments->changeStatus(
+        $change = fn () => $this->enrollments->changeStatus(
             $enrollment,
             $request->validated('status'),
             $request->validated('reason'),
@@ -332,6 +333,9 @@ final class EnrollmentController extends Controller
             $request->user(),
             $request->validated('start_study_on'),
         );
+        $close = $request->validated('close_invoices') ?? [];
+        $enrollment = $close === [] ? $change()
+            : $debts->close($enrollment->student, $close, $request->validated('reason'), $request->user(), $change);
 
         return ApiResponse::success(new EnrollmentResource($enrollment->load(self::WITH)));
     }

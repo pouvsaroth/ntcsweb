@@ -149,6 +149,7 @@ final class TabVisibility
         'hide-tab.professional-development.reports' => 'Professional Development > Training reports',
         'hide-tab.invoices' => 'Invoices > Invoices',
         'hide-tab.invoices.monthly' => 'Invoices > Monthly Invoice',
+        'hide-tab.invoices.left-owing' => 'Invoices > Left but still owes',
         'hide-tab.invoices.discount-codes' => 'Invoices > Discount codes',
         'hide-tab.invoices.discount-students' => 'Invoices > Students with discount',
         'hide-tab.borrowings.loans' => 'Borrowings > Loans',

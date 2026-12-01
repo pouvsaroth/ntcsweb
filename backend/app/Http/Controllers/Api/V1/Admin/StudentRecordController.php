@@ -13,6 +13,7 @@ use App\Models\Student;
 use App\Models\StudentPromotion;
 use App\Platform\Billing\StudentLimit;
 use App\Services\Academic\EnrollmentService;
+use App\Services\Billing\LeavingDebts;
 use App\Support\Academic\AttendanceStatus;
 use App\Support\Authorization\Permissions;
 use Illuminate\Http\JsonResponse;
@@ -135,9 +136,10 @@ final class StudentRecordController extends Controller
     /**
      * Studying, transferred out (to another school), dropped out or
      * graduated — with the date and reason, kept in the status history.
-     * Leaving the school can also end the student's open classes.
+     * Leaving the school can also end the student's open classes and stop
+     * collecting the unpaid invoices chosen (see LeavingDebts).
      */
-    public function changeStatus(Request $request, Student $student): JsonResponse
+    public function changeStatus(Request $request, Student $student, LeavingDebts $debts): JsonResponse
     {
         abort_unless($request->user()->hasPermission(Permissions::STUDENTS_UPDATE), 403);
         abort_unless(app(\App\Support\Authorization\ClassAccess::class)->canSeeStudent($request->user(), $student), 403);
@@ -147,13 +149,14 @@ final class StudentRecordController extends Controller
             'reason' => ['nullable', 'string', 'max:255', 'required_if:status,transferred,withdrawn'],
             'to_school' => ['nullable', 'string', 'max:255', 'required_if:status,transferred'],
             'end_classes' => ['sometimes', 'boolean'],
+            ...LeavingDebts::rules(in_array($request->input('status'), [Student::STATUS_TRANSFERRED, Student::STATUS_WITHDRAWN], true)),
         ]);
         if ($data['status'] === $student->status) {
             throw ValidationException::withMessages(['status' => __('The student already has this status.')]);
         }
 
         $ended = 0;
-        DB::connection('tenant')->transaction(function () use ($student, $data, $request, &$ended) {
+        $debts->close($student, $data['close_invoices'] ?? [], $data['reason'] ?? null, $request->user(), function () use ($student, $data, $request, &$ended) {
             DB::connection('tenant')->table('student_status_histories')->insert([
                 'student_id' => $student->getKey(),
                 'from_status' => $student->status,

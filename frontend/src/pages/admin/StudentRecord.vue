@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
+import LeavingInvoices from '@/components/admin/LeavingInvoices.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -11,6 +12,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import StudentParentAccess from '@/components/admin/StudentParentAccess.vue'
+import type { CloseInvoice } from '@/services/leavingDebts'
 import { studentRecordService, type StudentRecord, type StudentStatus } from '@/services/students'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
@@ -65,6 +67,9 @@ const statusOpen = ref(false)
 const form = reactive({ status: '' as StudentStatus | '', effective_date: '', reason: '', to_school: '', end_classes: true })
 const errors = ref<Record<string, string[]>>({})
 const saving = ref(false)
+/** Leaving the school: unpaid invoices can be chosen not to be collected. */
+const leaving = computed(() => form.status === 'transferred' || form.status === 'withdrawn')
+const closeInvoices = ref<CloseInvoice[]>([])
 const statusOptions = computed(() =>
   (['active', 'transferred', 'withdrawn', 'graduated'] as StudentStatus[])
     .filter((s) => s !== data.value?.student.status)
@@ -79,6 +84,7 @@ function openStatus() {
   form.to_school = ''
   form.end_classes = true
   errors.value = {}
+  closeInvoices.value = []
   statusOpen.value = true
 }
 
@@ -92,6 +98,7 @@ async function saveStatus() {
       reason: form.reason.trim() || null,
       to_school: form.status === 'transferred' ? form.to_school.trim() || null : null,
       end_classes: form.end_classes,
+      ...(leaving.value && closeInvoices.value.length ? { close_invoices: closeInvoices.value } : {}),
     })
     notice.value = t('studentRecord.statusChanged', { status: statusText(r.status), count: r.ended_classes })
     statusOpen.value = false
@@ -229,6 +236,14 @@ onMounted(load)
           <input v-model="form.end_classes" type="checkbox" class="mt-0.5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
           {{ t('studentRecord.endClasses') }}
         </label>
+        <LeavingInvoices
+          v-if="statusOpen && leaving"
+          v-model="closeInvoices"
+          :student-id="id"
+          :ending="form.end_classes ? 'all' : []"
+          leaving
+          :error="errors.close_invoices?.[0]"
+        />
       </form>
       <template #footer>
         <BaseButton variant="outline" @click="statusOpen = false">{{ t('common.close') }}</BaseButton>

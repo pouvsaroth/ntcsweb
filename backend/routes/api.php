@@ -186,6 +186,7 @@ use App\Http\Controllers\Api\V1\Admin\TrainingController;
 use App\Http\Controllers\Api\V1\Admin\ClassroomObservationController;
 use App\Http\Controllers\Api\V1\Admin\CoachingController;
 use App\Http\Controllers\Api\V1\Admin\DevelopmentPlanController;
+use App\Http\Controllers\Api\V1\Admin\LeavingDebtController;
 use App\Http\Controllers\Api\V1\Admin\TrainingReportController;
 use App\Http\Controllers\Api\V1\Admin\ObservationFormController;
 use App\Http\Controllers\Api\V1\Admin\TrainingRecordController;
@@ -1009,6 +1010,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // A separate top-level path (not invoices/monthly) so it can never be
         // shadowed by the invoices/{invoice} route-model-bound route above.
         Route::get('monthly-invoices', [MonthlyInvoiceController::class, 'index'])->name('monthly-invoices.index');
+        // Invoices > Left but still owes, and one student's unpaid invoices when their status changes.
+        Route::get('left-owing', [LeavingDebtController::class, 'index'])->name('left-owing.index');
+        Route::get('students/{student}/unpaid-invoices', [LeavingDebtController::class, 'show'])->name('students.unpaid-invoices');
         // The dashboard's "students due for monthly payment" widget.
         Route::get('monthly-payment-alerts', [MonthlyPaymentAlertController::class, 'index'])->name('monthly-payment-alerts.index');
         // The dashboard's "term students studying longer than N days" list.

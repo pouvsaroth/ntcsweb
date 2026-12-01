@@ -1,4 +1,5 @@
 import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost } from '@/services/http'
+import type { CloseInvoice } from '@/services/leavingDebts'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
@@ -168,7 +169,7 @@ export interface StudentRecord {
 
 export const studentRecordService = {
   get: (id: number) => apiGet<StudentRecord>(`/students/${id}/record`),
-  changeStatus: (id: number, input: { status: StudentStatus; effective_date: string; reason: string | null; to_school: string | null; end_classes: boolean }) =>
+  changeStatus: (id: number, input: { status: StudentStatus; effective_date: string; reason: string | null; to_school: string | null; end_classes: boolean; close_invoices?: CloseInvoice[] }) =>
     apiPost<{ status: StudentStatus; ended_classes: number }>(`/students/${id}/status`, input),
   assignToClass: (classId: number, studentIds: number[]) => apiPost<{ added: number; skipped: number }>(`/classes/${classId}/assign-students`, { student_ids: studentIds }),
 }
