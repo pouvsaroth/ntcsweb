@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Authorization\Permissions;
@@ -49,6 +50,31 @@ class HiddenTabsTest extends TestCase
         $permissions = $this->actingAsTenantUser($clerk)->getJson('/api/v1/auth/me')->assertOk()->json('data.permissions');
         $this->assertContains('hide-tab.payroll.tax', $permissions);
         $this->assertContains(Permissions::PAYROLL_VIEW, $permissions);
+    }
+
+    /** A tab with a Show box but no mark here would make the whole role save fail. */
+    public function test_marketing_certificate_designs_and_geofences_tabs_can_be_hidden_with_contact_messages_off(): void
+    {
+        $admin = $this->actingAsAdminWithPermissions([Permissions::ROLES_UPDATE]);
+        $admin->cachedRoles()->first()->update(['level' => 80]);
+        $admin->forgetPermissionCache();
+        $role = Role::factory()->forTenant($this->tenant)->create(['name' => 'Clerk', 'slug' => 'clerk', 'level' => 30]);
+        $role->permissions()->sync(Permission::query()->whereIn('slug', [Permissions::CONTACT_MESSAGES_VIEW, Permissions::REFERRALS_VIEW, Permissions::BROADCASTS_VIEW])->pluck('id'));
+        $clerk = User::factory()->forTenant($this->tenant)->create();
+        $clerk->attachRoles($role);
+
+        $marks = [
+            'hide-tab.marketing.campaigns',
+            'hide-tab.marketing.report',
+            'hide-tab.marketing.referrals',
+            'hide-tab.marketing.broadcast',
+            'hide-tab.exams.certificate-designs',
+            'hide-tab.time-attendance.geofences',
+        ];
+        $this->putJson("/api/v1/roles/{$role->id}", ['permissions' => $marks])->assertOk();
+
+        $permissions = $this->actingAsTenantUser($clerk)->getJson('/api/v1/auth/me')->assertOk()->json('data.permissions');
+        $this->assertEqualsCanonicalizing($marks, $permissions);
     }
 
     public function test_an_unknown_tab_mark_is_refused(): void

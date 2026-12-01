@@ -46,6 +46,11 @@ async function load() {
   }
 }
 
+/** The saved role may be your own: the menu follows it at once, without a page refresh. */
+async function afterSave() {
+  await Promise.all([load(), auth.refreshSession()])
+}
+
 function openCreate() {
   editingRole.value = null
   modalOpen.value = true
@@ -150,6 +155,6 @@ onMounted(load)
       </DataTable>
     </div>
 
-    <RoleFormModal v-model="modalOpen" :role="editingRole" @saved="load" />
+    <RoleFormModal v-model="modalOpen" :role="editingRole" @saved="afterSave" />
   </div>
 </template>

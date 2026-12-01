@@ -15,6 +15,7 @@ import { frontOfficeTabs } from '@/router/frontOfficeTabs'
 import { fundReportTabs } from '@/router/fundReportTabs'
 import { leaveTabs } from '@/router/leaveTabs'
 import { lessonTabs } from '@/router/lessonTabs'
+import { marketingTabs } from '@/router/marketingTabs'
 import { organizationTabs } from '@/router/organizationTabs'
 import { partyPeopleTabs } from '@/router/partyPeopleTabs'
 import { payrollTabs } from '@/router/payrollTabs'
@@ -41,6 +42,7 @@ export const TAB_BARS: string[][] = [
   fundReportTabs,
   leaveTabs,
   lessonTabs,
+  marketingTabs,
   organizationTabs,
   partyPeopleTabs,
   payrollTabs,

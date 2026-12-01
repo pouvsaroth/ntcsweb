@@ -139,6 +139,12 @@ export const useAuthStore = defineStore('auth', () => {
     initialized.value = true
   }
 
+  /** Re-reads the signed-in user's permissions (e.g. after editing a role they hold); a failed read keeps the session as it is. */
+  async function refreshSession(): Promise<void> {
+    const result = await authService.me()
+    if (result) applySession(result)
+  }
+
   /**
    * Returns the raw LoginResult so the caller (Login.vue) can tell a
    * completed sign-in apart from "pick which school" — see
@@ -287,6 +293,7 @@ export const useAuthStore = defineStore('auth', () => {
     approvalFlowTypes,
     isFlowApprover,
     initialize,
+    refreshSession,
     login,
     selectTenant,
     logout,

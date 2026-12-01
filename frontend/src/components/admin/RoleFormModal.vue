@@ -179,9 +179,9 @@ const MODULES: ModuleEntry[] = [
   // Seen with View campaigns.
   tab('Marketing', 'Marketing', 'Report', '/admin/marketing/report', ['campaigns.view'], {}),
   // Update = change the settings and give a reward by hand.
-  tab('Marketing', 'Marketing', 'Referrals', '/admin/marketing/referrals', ['referrals.view'], { update: 'referrals.update' }),
+  tab('Marketing', 'Marketing', 'Referrals', '/admin/marketing/referrals', ['referrals.view'], { view: 'referrals.view', update: 'referrals.update' }),
   // Add = send to Telegram groups; Delete = remove from the history.
-  tab('Marketing', 'Marketing', 'Broadcast', '/admin/marketing/broadcast', ['broadcasts.view'], { create: 'broadcasts.create', delete: 'broadcasts.delete' }),
+  tab('Marketing', 'Marketing', 'Broadcast', '/admin/marketing/broadcast', ['broadcasts.view'], { view: 'broadcasts.view', create: 'broadcasts.create', delete: 'broadcasts.delete' }),
 
   // ── Academic ──
   // Not the website's "Programs" (Website group) — this is the internal program catalog.
@@ -835,6 +835,9 @@ async function submit() {
   } catch (error) {
     if (error instanceof ApiRequestError && error.errors) {
       errors.value = error.errors
+      // The ticks have no field of their own to show an error under (keys like `permissions.5`).
+      const ticksError = Object.entries(error.errors).find(([key]) => key.startsWith('permissions'))?.[1][0]
+      if (ticksError) generalError.value = `${t('admin.roles.saveFailed')} ${ticksError}`
     } else {
       generalError.value = error instanceof ApiRequestError ? error.message : t('admin.roles.saveFailed')
     }
