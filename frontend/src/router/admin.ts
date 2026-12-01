@@ -1151,7 +1151,7 @@ const adminRoutes: RouteRecordRaw[] = [
   },
   {
     // Political Party > Candidates & Agents, per election year: tabs as child routes (see PartyPeopleLayout.vue /
-    // partyPeopleTabs.ts) — each commune's full and reserve candidates, and its polling and counting agents.
+    // partyPeopleTabs.ts) — the summary and official documents, each commune's full and reserve candidates, and its polling and counting agents.
     path: 'party/commune-members',
     component: () => import('@/pages/admin/party/PartyPeopleLayout.vue'),
     meta: { permission: 'commune-members.view', titleKey: 'adminNav.items.communeMembers' },
@@ -1164,6 +1164,7 @@ const adminRoutes: RouteRecordRaw[] = [
           return (auth.orderTabs(partyPeopleTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? partyPeopleTabs[0]!).to
         },
       },
+      { path: 'summary', name: 'admin.party.summary', component: () => import('@/pages/admin/party/PartySummary.vue'), meta: { titleKey: 'admin.partyReport.title' } },
       { path: 'candidates', name: 'admin.party.candidates', component: () => import('@/pages/admin/party/CommuneMembers.vue'), meta: { titleKey: 'admin.partyAgents.tabs.candidates' } },
       { path: 'agents', name: 'admin.party.agents', component: () => import('@/pages/admin/party/PartyAgents.vue'), meta: { titleKey: 'admin.partyAgents.title' } },
     ],

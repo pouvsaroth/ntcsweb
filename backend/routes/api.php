@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\Admin\ElectionOfficeController;
 use App\Http\Controllers\Api\V1\Admin\PartyAgentController;
 use App\Http\Controllers\Api\V1\Admin\PartyAgentPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
+use App\Http\Controllers\Api\V1\Admin\PartyReportController;
 use App\Http\Controllers\Api\V1\Admin\PartyLocationController;
 use App\Http\Controllers\Api\V1\Admin\FundProviderController;
 use App\Http\Controllers\Api\V1\Admin\FundTypeController;
@@ -1129,6 +1130,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('commune-members/{id}/papers/{type}/files', [CommuneMemberPaperController::class, 'storeFiles'])->whereIn('type', PartyPaper::TYPES)->whereNumber('id')->name('commune-members.papers.files.store');
         Route::get('commune-members/{id}/paper-files/{file}', [CommuneMemberPaperController::class, 'download'])->whereNumber('file')->whereNumber('id')->name('commune-members.papers.files.download');
         Route::delete('commune-members/{id}/paper-files/{file}', [CommuneMemberPaperController::class, 'destroyFile'])->whereNumber('file')->whereNumber('id')->name('commune-members.papers.files.destroy');
+        // Summary: counts per place, and the official documents (Excel / PDF / image) with their heading.
+        Route::get('party-report/summary', [PartyReportController::class, 'summary'])->name('party-report.summary');
+        Route::get('party-report/export', [PartyReportController::class, 'export'])->name('party-report.export');
+        Route::get('party-report/settings', [PartyReportController::class, 'settings'])->name('party-report.settings');
+        Route::put('party-report/settings', [PartyReportController::class, 'updateSettings'])->name('party-report.settings.update');
         // Agents: the party's polling and counting agents by commune and election office (same permissions), and their papers.
         Route::get('party-agents/years', [PartyAgentController::class, 'years'])->name('party-agents.years');
         Route::get('party-agents/staff-options', [PartyAgentController::class, 'staffOptions'])->name('party-agents.staff-options');

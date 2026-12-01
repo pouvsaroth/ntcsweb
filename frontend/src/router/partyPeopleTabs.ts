@@ -11,6 +11,7 @@ export interface PartyPeopleTab {
 }
 
 export const partyPeopleTabs: PartyPeopleTab[] = [
+  { to: '/admin/party/commune-members/summary', labelKey: 'admin.partyReport.title', permission: 'commune-members.view' },
   { to: '/admin/party/commune-members/candidates', labelKey: 'admin.partyAgents.tabs.candidates', permission: 'commune-members.view' },
   { to: '/admin/party/commune-members/agents', labelKey: 'admin.partyAgents.tabs.agents', permission: 'commune-members.view' },
 ]

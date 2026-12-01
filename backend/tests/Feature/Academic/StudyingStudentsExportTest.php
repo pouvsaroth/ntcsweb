@@ -22,7 +22,7 @@ class StudyingStudentsExportTest extends TestCase
         $morning = SchoolClass::factory()->create(['name' => 'Morning']);
         $evening = SchoolClass::factory()->create(['name' => 'Evening']);
         $add = function (string $first, string $gender, SchoolClass $class, string $status = Enrollment::STATUS_ACTIVE): Student {
-            $student = Student::factory()->create(['first_name' => $first, 'last_name' => 'Test', 'gender' => $gender, 'phone' => '012 345 678']);
+            $student = Student::factory()->create(['first_name' => $first, 'last_name' => 'Test', 'gender' => $gender, 'phone' => '012 345 678', 'email' => strtolower($first).'@example.test']); // a random email could match the search (Deborah)
             Enrollment::factory()->forClass($class)->create(['student_id' => $student->id, 'status' => $status]);
 
             return $student;

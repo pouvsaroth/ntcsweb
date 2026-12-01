@@ -1,0 +1,62 @@
+import { apiGet, apiGetBlob, apiPut } from '@/services/http'
+import type { PlacePick } from '@/services/partyBranches'
+import type { PlaceBrief } from '@/services/partyLocations'
+
+/** Political Party > Candidates & Agents, Summary: counts per place for an election year. */
+export interface PartyCounts {
+  seats: number
+  full: number
+  full_women: number
+  reserve: number
+  reserve_women: number
+  agents: number
+  agents_women: number
+  /** Full candidates still missing, added up commune by commune. */
+  shortage: number
+}
+
+export type PartySummaryRow = PartyCounts & { place: PlaceBrief }
+
+export interface PartySummary {
+  election_year: number
+  place: PlaceBrief | null
+  /** What each row is. */
+  level: 'province' | 'district' | 'commune'
+  rows: PartySummaryRow[]
+  totals: PartyCounts
+}
+
+/** The heading, reference codes and signer of the official documents. */
+export interface PartyReportSettings {
+  party_name: string | null
+  motto: string | null
+  candidate_ref: string | null
+  agent_ref: string | null
+  approver_name: string | null
+}
+
+export const PARTY_DOCUMENTS = ['all', 'summary', 'candidates', 'agents'] as const
+export type PartyDocumentKind = (typeof PARTY_DOCUMENTS)[number]
+export type PartyDocumentFormat = 'xlsx' | 'pdf' | 'png'
+
+export interface PartyExport {
+  year: number
+  place: PlacePick
+  document: PartyDocumentKind
+  papers: boolean
+}
+
+export const partyReportService = {
+  summary: (year: number, place: PlacePick) =>
+    apiGet<PartySummary>('/party-report/summary', {
+      params: { election_year: year, province_id: place.province_id || undefined, district_id: place.district_id || undefined, commune_id: place.commune_id || undefined },
+    }),
+  /** One document for the picked district, or only its picked commune. */
+  export(format: PartyDocumentFormat, { year, place, document, papers }: PartyExport, onProgress?: (fraction: number) => void): Promise<Blob> {
+    const query = new URLSearchParams({ format, document, election_year: String(year), district_id: place.district_id, papers: papers ? '1' : '0' })
+    if (place.commune_id) query.set('commune_id', place.commune_id)
+    return apiGetBlob(`/party-report/export?${query}`, onProgress)
+  },
+  settings: () => apiGet<PartyReportSettings>('/party-report/settings'),
+  saveSettings: (settings: PartyReportSettings) => apiPut<PartyReportSettings>('/party-report/settings', settings),
+}

@@ -6,8 +6,8 @@ import { partyPeopleTabs } from '@/router/partyPeopleTabs'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * Political Party > Candidates & Agents — one sidebar link; Candidates and
- * Agents are tabs rendered into the <RouterView> below as child routes (see
+ * Political Party > Candidates & Agents — one sidebar link; Summary,
+ * Candidates and Agents are tabs rendered into the <RouterView> below as child routes (see
  * router/admin.ts).
  */
 const auth = useAuthStore()

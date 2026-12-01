@@ -439,6 +439,7 @@ const MODULES: ModuleEntry[] = [
   tab('Fund', 'Reports', 'Providers by month', '/admin/fund-reports/providers-by-month', ['funds.view']),
   { name: 'Branches', group: 'Political Party', actions: crud('party-branches') },
   { name: 'Candidates & Agents', group: 'Political Party', parent: 'Candidates & Agents', menu: true, actions: crud('commune-members') },
+  tab('Political Party', 'Candidates & Agents', 'Summary', '/admin/party/commune-members/summary', ['commune-members.view']),
   tab('Political Party', 'Candidates & Agents', 'Candidates', '/admin/party/commune-members/candidates', ['commune-members.view']),
   tab('Political Party', 'Candidates & Agents', 'Agents', '/admin/party/commune-members/agents', ['commune-members.view']),
   { name: 'Documents', group: 'Political Party', actions: crud('party-documents') },
