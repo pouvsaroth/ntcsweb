@@ -135,6 +135,7 @@ export const adminNav: AdminNavGroup[] = [
       { labelKey: 'parentPortal.attendance', icon: 'checkCircle', to: '/admin/my-attendance', parentOnly: true },
       { labelKey: 'parentPortal.invoices', icon: 'document', to: '/admin/my-child-invoices', parentOnly: true },
       { labelKey: 'parentPortal.leave', icon: 'calendar', to: '/admin/my-child-leave', parentOnly: true },
+      { labelKey: 'adminNav.items.notifications', icon: 'bell', to: '/admin/notifications', parentOnly: true },
     ],
   },
   {
@@ -353,11 +354,11 @@ export const adminNav: AdminNavGroup[] = [
     items: [
       // Also still "coming soon" placeholders — see the Website group above.
       { labelKey: 'adminNav.items.contactMessages', icon: 'mail', to: '/admin/contact-messages', permission: 'contact-messages.view' },
-      // Self-service — every signed-in account has its own notifications
-      // (see the bell in AdminHeader.vue), not gated behind a permission.
-      // (A student has it in their own flat menu instead, so this whole
-      // Communication group disappears for them.)
-      { labelKey: 'adminNav.items.notifications', icon: 'bell', to: '/admin/notifications', hiddenForStudent: true },
+      // Settings > Roles' Notifications box shows or hides this link only. The
+      // bell (AdminHeader.vue) and the page itself stay open to every signed-in
+      // account: its own notifications. Students and parents have the link in
+      // their own flat menus, so this whole group disappears for them.
+      { labelKey: 'adminNav.items.notifications', icon: 'bell', to: '/admin/notifications', permission: 'notifications.view', hiddenForStudent: true },
       { labelKey: 'adminNav.items.studentFeedback', icon: 'annotation', to: '/admin/student-feedback', permission: 'student-feedback.view' },
     ],
   },
