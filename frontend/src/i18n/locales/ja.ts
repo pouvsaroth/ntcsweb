@@ -8890,6 +8890,7 @@ const ja: MessageSchema = {
       formCategories: 'フォームカテゴリ',
       formTemplates: 'フォームテンプレート',
       approvalGroups: 'グループ',
+      approvalFlow: '承認フロー',
       flowSetting: 'フロー設定',
     },
   },

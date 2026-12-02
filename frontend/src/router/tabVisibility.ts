@@ -8,6 +8,7 @@
  *
  * The backend lists the same slugs in App\Support\Authorization\TabVisibility.
  */
+import { approvalFlowTabs } from '@/router/approvalFlowTabs'
 import { attendanceRecordTabs, attendanceTabs } from '@/router/attendanceTabs'
 import { borrowingsTabs } from '@/router/borrowingsTabs'
 import { examinationTabs } from '@/router/examinationTabs'
@@ -34,6 +35,7 @@ export { hideTabSlug } from '@/router/hideTabSlug'
  * their paths are repeated here.
  */
 export const TAB_BARS: string[][] = [
+  approvalFlowTabs,
   attendanceTabs,
   attendanceRecordTabs,
   borrowingsTabs,

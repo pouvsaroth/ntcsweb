@@ -8890,6 +8890,7 @@ const ko: MessageSchema = {
       formCategories: '양식 카테고리',
       formTemplates: '양식 템플릿',
       approvalGroups: '그룹',
+      approvalFlow: '승인 흐름',
       flowSetting: '흐름 설정',
     },
   },

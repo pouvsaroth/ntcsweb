@@ -8890,6 +8890,7 @@ const km: MessageSchema = {
       formCategories: 'ប្រភេទទម្រង់បែបបទ',
       formTemplates: 'ទម្រង់បែបបទ',
       approvalGroups: 'ក្រុម',
+      approvalFlow: 'លំហូរអនុម័ត',
       flowSetting: 'កំណត់លំហូរ',
     },
   },

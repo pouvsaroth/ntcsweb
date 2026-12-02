@@ -8894,6 +8894,7 @@ const en = {
       formCategories: 'Form Categories',
       formTemplates: 'Form Templates',
       approvalGroups: 'Groups',
+      approvalFlow: 'Approval Flow',
       flowSetting: 'Flow Setting',
     },
   },

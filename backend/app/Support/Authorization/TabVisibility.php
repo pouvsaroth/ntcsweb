@@ -166,6 +166,8 @@ final class TabVisibility
         'hide-tab.help.faq' => 'Help & Support > FAQ',
         'hide-tab.help.tickets' => 'Help & Support > Support tickets',
         'hide-tab.help.contact' => 'Help & Support > Contact NewTech',
+        'hide-tab.approval-flow.groups' => 'Approval Flow > Groups',
+        'hide-tab.approval-flow.settings' => 'Approval Flow > Flow Setting',
     ];
 
     /** @return array<string, string> slug => catalog description */

@@ -8,6 +8,7 @@ import { expenseTabs } from '@/router/expenseTabs'
 import { leaveTabs } from '@/router/leaveTabs'
 import { borrowingsTabs } from '@/router/borrowingsTabs'
 import { fundReportTabs } from '@/router/fundReportTabs'
+import { approvalFlowTabs } from '@/router/approvalFlowTabs'
 import { partyPeopleTabs } from '@/router/partyPeopleTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
@@ -579,6 +580,15 @@ const adminRoutes: RouteRecordRaw[] = [
     name: 'admin.lookup-categories',
     component: () => import('@/pages/admin/LookupCategories.vue'),
     meta: { titleKey: 'adminNav.items.lookupCategories' },
+  },
+  {
+    // E-Approvals > Approval Flow: one menu link, opens the first tab (Groups / Flow Setting) this account can see.
+    path: 'approval-flow',
+    name: 'admin.approval-flow',
+    redirect: () => {
+      const auth = useAuthStore()
+      return (auth.orderTabs(approvalFlowTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? approvalFlowTabs[0]!).to
+    },
   },
   {
     path: 'approval-flow/groups',

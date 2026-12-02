@@ -8889,6 +8889,7 @@ const zh: MessageSchema = {
       formCategories: '表单分类',
       formTemplates: '表单模板',
       approvalGroups: '群组',
+      approvalFlow: '审批流程',
       flowSetting: '流程设置',
     },
   },

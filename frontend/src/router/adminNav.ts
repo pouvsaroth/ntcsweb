@@ -397,15 +397,9 @@ export const adminNav: AdminNavGroup[] = [
       { labelKey: 'adminNav.items.approvals', icon: 'clipboardCheck', to: '/admin/approvals/queue', permission: ['approval-requests.view', 'leave-requests.view', 'make-up-class-requests.view', 'class-change-requests.view', 'students.approve-registration', 'gradebook.approve'], flowApprover: true },
       { labelKey: 'adminNav.items.formCategories', icon: 'folder', to: '/admin/form-categories', permission: 'form-categories.view' },
       { labelKey: 'adminNav.items.formTemplates', icon: 'duplicate', to: '/admin/form-templates', permission: 'form-templates.view' },
-    ],
-  },
-  {
-    // Who approves what: groups of users now, the flows built from them next.
-    labelKey: 'adminNav.groups.approvalFlow',
-    icon: 'share',
-    items: [
-      { labelKey: 'adminNav.items.approvalGroups', icon: 'userGroup', to: '/admin/approval-flow/groups', permission: 'approval-groups.view' },
-      { labelKey: 'adminNav.items.flowSetting', icon: 'share', to: '/admin/approval-flow/settings', permission: 'approval-flows.view' },
+      // Who approves what — tabs Groups and Flow Setting (see router/approvalFlowTabs.ts).
+      // It was a main menu of its own until 2026-12-02.
+      { labelKey: 'adminNav.items.approvalFlow', icon: 'share', to: '/admin/approval-flow', permission: ['approval-groups.view', 'approval-flows.view'] },
     ],
   },
 ]

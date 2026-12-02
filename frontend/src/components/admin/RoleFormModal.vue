@@ -85,7 +85,6 @@ const GROUPS = [
   'Communication',
   'Settings',
   'E-Approvals',
-  'Approval Flow',
   'Other',
 ] as const;
 
@@ -514,11 +513,9 @@ const MODULES: ModuleEntry[] = [
   { name: 'Class change requests', group: 'E-Approvals', parent: 'Approvals', actions: { view: 'class-change-requests.view', approve: 'class-change-requests.approve', reject: 'class-change-requests.reject' } },
   { name: 'Form categories', group: 'E-Approvals', actions: crud('form-categories') },
   { name: 'Form templates', group: 'E-Approvals', actions: crud('form-templates') },
-
-  // ── Approval Flow ──
-  { name: 'Approval groups', group: 'Approval Flow', actions: crud('approval-groups') },
-  // View also lists the groups to pick from.
-  { name: 'Flow setting', group: 'Approval Flow', actions: { view: 'approval-flows.view', update: 'approval-flows.update' } },
+  // Approval Flow: one menu, a tab per permission module. Flow Setting's View also lists the groups to pick from.
+  tab('E-Approvals', 'Approval Flow', 'Groups', '/admin/approval-flow/groups', ['approval-groups.view'], crud('approval-groups')),
+  tab('E-Approvals', 'Approval Flow', 'Flow Setting', '/admin/approval-flow/settings', ['approval-flows.view'], { view: 'approval-flows.view', update: 'approval-flows.update' }),
 
   // ── Other ──
   { name: 'Help & Support', group: 'Other', parent: 'Help & Support', menu: true, actions: { view: 'help-support.view' } },
@@ -750,7 +747,6 @@ const GROUP_I18N_KEYS: Partial<Record<(typeof GROUPS)[number], string>> = {
   Communication: 'communication',
   Settings: 'settings',
   'E-Approvals': 'eApprovals',
-  'Approval Flow': 'approvalFlow',
 }
 
 function groupLabel(group: (typeof GROUPS)[number]): string {
