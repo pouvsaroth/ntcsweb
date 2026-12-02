@@ -95,6 +95,10 @@ jobs:
 
   frontend-build:
     runs-on: ubuntu-24.04
+    # vue-tsc -b + the admin bundle outgrew Node's default ~2 GB heap (out of
+    # memory, exit 134); the runner has 16 GB.
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
     defaults:
       run:
         working-directory: frontend
