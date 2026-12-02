@@ -29,8 +29,9 @@ import { exportTableAsImage } from '@/utils/tableImage'
  * photo for their certificate, staff tick them and click "Received Photo";
  * once the certificate is handed over, "Issued". "Print Certificate" prints
  * one page per ticked student on a certificate design (Examination >
- * Certificate designs), with one issue date for them all — and can mark
- * them Issued on that date.
+ * Certificate designs), with one issue date for them all. Printing never
+ * marks anyone Issued — only the Issued button does; a Temporary print can
+ * save its date as the Temporary issue date.
  */
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -227,7 +228,7 @@ async function exportImage() {
 
 // --- Print Certificate -----------------------------------------------------------
 // One page per ticked student on the picked certificate design, all with the
-// same issue date; then (ticked) they're marked Issued on that date.
+// same issue date. A Temporary print can save that date as the Temporary issue date.
 
 const canViewDesigns = computed(() => auth.can('certificate-designs.view'))
 const designs = ref<StaffCardDesign[]>([])
@@ -258,8 +259,8 @@ watch(designId, (id) => {
 
 /** One issue date for every certificate printed now (dd-mm-yyyy in the box, ISO here). */
 const issueDate = ref(todayIso())
-/** After printing, mark the ticked students who aren't Issued yet as Issued on the issue date. */
-const markIssued = ref(true)
+/** After a Temporary print, save the issue date as the ticked students' Temporary issue date. */
+const markTemporary = ref(true)
 /** A temporary certificate: printed with the បណ្តោះអាសន្ន watermark, recorded as the Temporary issue date (not Issued). */
 const temporary = ref(false)
 const WATERMARK = 'បណ្តោះអាសន្ន'
@@ -312,14 +313,19 @@ async function printCertificates() {
     return
   }
 
+  // A real certificate is only marked Issued with the Issued button, never by printing.
+  if (!temporary.value) {
+    printing.value = false
+    return
+  }
+
   try {
-    // A temporary one is recorded for every ticked student (printing again moves the date);
-    // the real one only for those not Issued yet, who keep their date.
-    const toMark = selectedRows.value.filter((row) => temporary.value || !row.certificate_issued_date).map((row) => row.id)
-    if (markIssued.value && canUpdate.value && toMark.length > 0) {
+    // A temporary one is recorded for every ticked student (printing again moves the date).
+    const toMark = selectedRows.value.map((row) => row.id)
+    if (markTemporary.value && canUpdate.value && toMark.length > 0) {
       if (issueDate.value && issueDate.value <= todayIso()) {
-        await examApplicationsService.markCertificateIssued(toMark, issueDate.value, null, temporary.value)
-        printNotice.value = t(temporary.value ? 'admin.examCertificate.markedTemporary' : 'admin.examCertificate.markedIssued', {
+        await examApplicationsService.markCertificateIssued(toMark, issueDate.value, null, true)
+        printNotice.value = t('admin.examCertificate.markedTemporary', {
           count: toMark.length,
           date: formatDate(issueDate.value),
         })
@@ -430,9 +436,9 @@ onMounted(async () => {
           <input v-model="temporary" type="checkbox" class="rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
           {{ t('admin.examCertificate.temporary') }}
         </label>
-        <label v-if="canUpdate" class="inline-flex items-center gap-2 pb-2 text-sm text-neutral-700">
-          <input v-model="markIssued" type="checkbox" class="rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
-          {{ t(temporary ? 'admin.examCertificate.markTemporaryOnPrint' : 'admin.examCertificate.markIssuedOnPrint') }}
+        <label v-if="canUpdate && temporary" class="inline-flex items-center gap-2 pb-2 text-sm text-neutral-700">
+          <input v-model="markTemporary" type="checkbox" class="rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
+          {{ t('admin.examCertificate.markTemporaryOnPrint') }}
         </label>
       </div>
       <p v-if="!designs.length" class="mt-2 text-xs text-neutral-500">
