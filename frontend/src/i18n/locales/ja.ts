@@ -3126,6 +3126,7 @@ const ja: MessageSchema = {
       temporary: '仮（បណ្តោះអាសន្ន の透かし）',
       columnTemporary: '仮発行日',
       markTemporaryOnPrint: '印刷後、この日付を仮発行日として保存',
+      perPage: '表示件数',
       markedTemporary: '{count} 人の仮発行日を {date} として保存しました。',
       onlyNotGiven: '写真未提出の生徒のみ',
       title: '修了証',

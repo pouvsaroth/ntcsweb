@@ -15,6 +15,7 @@ import { usePaginatedResource } from '@/composables/usePaginatedResource'
 import { academicYearsService } from '@/services/academicYears'
 import { examApplicationsService, type ExamApplication } from '@/services/examApplications'
 import { staffCardDesignsService, type StaffCardDesign } from '@/services/staffCardDesigns'
+import { useAdminUiStore } from '@/stores/adminUi'
 import { useAuthStore } from '@/stores/auth'
 import { certificateValues, todayIso } from '@/utils/certificate'
 import { formatDate } from '@/utils/date'
@@ -35,6 +36,7 @@ import { exportTableAsImage } from '@/utils/tableImage'
  */
 const { t } = useI18n()
 const auth = useAuthStore()
+const adminUi = useAdminUiStore()
 
 const canUpdate = computed(() => auth.can('exam-applications.update'))
 
@@ -78,9 +80,10 @@ async function loadStudentOptions() {
   studentOptions.value = [...seen.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
-const { items, meta, loading, error, setPage, fetch } = usePaginatedResource<ExamApplication>((query) =>
+const { items, meta, loading, error, perPage, setPage, fetch } = usePaginatedResource<ExamApplication>((query) =>
   examApplicationsService.list(query, listOptions()),
 )
+const perPageOptions = [10, 25, 50, 100]
 
 function onFilterChange() {
   selectedIds.value = []
@@ -502,7 +505,24 @@ onMounted(async () => {
       </template>
     </DataTable>
 
-    <BasePagination v-if="meta" :meta="meta" sticky class="mt-4" @update:page="setPage" />
+    <!-- Page size + pager, pinned to the bottom of the screen (same as Assets). -->
+    <div
+      v-if="meta"
+      class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 lg:bottom-0 mt-4 flex flex-col items-center gap-3 border-t border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur sm:flex-row sm:justify-between sm:px-6"
+      :class="adminUi.sidebarCollapsed ? 'lg:left-16' : 'lg:left-64'"
+    >
+      <label class="flex items-center gap-2 text-sm text-neutral-500">
+        {{ t('admin.examCertificate.perPage') }}
+        <select
+          v-model.number="perPage"
+          class="rounded-lg border border-neutral-300 py-1.5 pl-2 pr-7 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
+        >
+          <option v-for="option in perPageOptions" :key="option" :value="option">{{ option }}</option>
+        </select>
+      </label>
+
+      <BasePagination :meta="meta" @update:page="setPage" />
+    </div>
 
     <PhotoReceivedModal v-model="modalOpen" :mode="modalMode" :ids="selectedIds" @saved="onSaved" />
   </div>

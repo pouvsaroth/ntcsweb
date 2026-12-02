@@ -3130,6 +3130,7 @@ const en = {
       temporary: 'Temporary (បណ្តោះអាសន្ន watermark)',
       columnTemporary: 'Temporary issue date',
       markTemporaryOnPrint: 'Save this date as the Temporary issue date after printing',
+      perPage: 'Show',
       markedTemporary: 'Saved {date} as the Temporary issue date for {count} student(s).',
       onlyNotGiven: 'Only students who haven\'t given a photo',
       title: 'Certificate',

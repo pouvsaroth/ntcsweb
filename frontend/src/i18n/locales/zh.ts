@@ -3125,6 +3125,7 @@ const zh: MessageSchema = {
       temporary: '临时（បណ្តោះអាសន្ន 水印）',
       columnTemporary: '临时签发日期',
       markTemporaryOnPrint: '打印后将此日期保存为临时签发日期',
+      perPage: '显示',
       markedTemporary: '已为 {count} 名学生保存临时签发日期 {date}。',
       onlyNotGiven: '仅显示未交照片的学生',
       title: '证书',

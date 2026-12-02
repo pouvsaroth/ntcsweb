@@ -3126,6 +3126,7 @@ const ko: MessageSchema = {
       temporary: '임시 (បណ្តោះអាសន្ន 워터마크)',
       columnTemporary: '임시 발급일',
       markTemporaryOnPrint: '인쇄 후 이 날짜를 임시 발급일로 저장',
+      perPage: '표시',
       markedTemporary: '{count}명의 임시 발급일을 {date}(으)로 저장했습니다.',
       onlyNotGiven: '사진 미제출 학생만',
       title: '수료증',

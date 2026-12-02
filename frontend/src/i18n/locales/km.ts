@@ -3126,6 +3126,7 @@ const km: MessageSchema = {
       temporary: 'បណ្តោះអាសន្ន (ស្លាកទឹក បណ្តោះអាសន្ន)',
       columnTemporary: 'ថ្ងៃចេញបណ្តោះអាសន្ន',
       markTemporaryOnPrint: 'រក្សាកាលបរិច្ឆេទនេះជាថ្ងៃចេញបណ្តោះអាសន្ន ក្រោយពេលបោះពុម្ព',
+      perPage: 'បង្ហាញ',
       markedTemporary: 'បានរក្សា {date} ជាថ្ងៃចេញបណ្តោះអាសន្ន សម្រាប់សិស្ស {count} នាក់។',
       onlyNotGiven: 'សិស្សមិនទាន់អោយរូបថត',
       title: 'វិញ្ញាបនបត្រ',
