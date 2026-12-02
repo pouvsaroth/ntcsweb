@@ -319,6 +319,7 @@ export const adminNav: AdminNavGroup[] = [
     icon: 'userGroup',
     items: [
       { labelKey: 'adminNav.items.partyDashboard', icon: 'chartBar', to: '/admin/party/dashboard', permission: 'party-dashboard.view' },
+      { labelKey: 'adminNav.items.partyStructure', icon: 'share', to: '/admin/party/structure', permission: 'party-structure.view' },
       { labelKey: 'adminNav.items.partyBranches', icon: 'building', to: '/admin/party/branches', permission: 'party-branches.view' },
       { labelKey: 'adminNav.items.communeMembers', icon: 'users', to: '/admin/party/commune-members', permission: 'commune-members.view' },
       { labelKey: 'adminNav.items.partyDocuments', icon: 'folder', to: '/admin/party/documents', permission: 'party-documents.view' },

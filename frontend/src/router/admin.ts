@@ -10,6 +10,7 @@ import { borrowingsTabs } from '@/router/borrowingsTabs'
 import { fundReportTabs } from '@/router/fundReportTabs'
 import { approvalFlowTabs } from '@/router/approvalFlowTabs'
 import { partyPeopleTabs } from '@/router/partyPeopleTabs'
+import { partyStructureTabs } from '@/router/partyStructureTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
 import { canOpenProfessionalDevelopmentTab, professionalDevelopmentTabs } from '@/router/professionalDevelopmentTabs'
@@ -1165,6 +1166,25 @@ const adminRoutes: RouteRecordRaw[] = [
     name: 'admin.party.dashboard',
     component: () => import('@/pages/admin/party/PartyDashboard.vue'),
     meta: { permission: 'party-dashboard.view', titleKey: 'admin.partyDashboard.title' },
+  },
+  {
+    // Political Party > Party Structure: tabs as child routes (see PartyStructureLayout.vue / partyStructureTabs.ts) —
+    // Chart (the boxes drawn as the party's org chart) and Structure (the boxes themselves).
+    path: 'party/structure',
+    component: () => import('@/pages/admin/party/PartyStructureLayout.vue'),
+    meta: { permission: 'party-structure.view', titleKey: 'adminNav.items.partyStructure' },
+    children: [
+      {
+        path: '',
+        name: 'admin.party.structure',
+        redirect: () => {
+          const auth = useAuthStore()
+          return (auth.orderTabs(partyStructureTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? partyStructureTabs[0]!).to
+        },
+      },
+      { path: 'chart', name: 'admin.party.structure.chart', component: () => import('@/pages/admin/party/PartyStructureChart.vue'), meta: { titleKey: 'admin.partyStructure.tabs.chart' } },
+      { path: 'boxes', name: 'admin.party.structure.boxes', component: () => import('@/pages/admin/party/PartyStructureBoxes.vue'), meta: { titleKey: 'admin.partyStructure.tabs.boxes' } },
+    ],
   },
   {
     // Political Party > Branches: branches / offices at a province, district, commune or village.

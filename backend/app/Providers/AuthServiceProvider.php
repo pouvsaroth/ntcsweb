@@ -51,6 +51,7 @@ use App\Models\CommuneMember;
 use App\Models\ElectionOffice;
 use App\Models\PartyAgent;
 use App\Models\PartyBranch;
+use App\Models\PartyUnit;
 use App\Models\GradeCorrection;
 use App\Models\Geofence;
 use App\Models\Holiday;
@@ -161,6 +162,7 @@ use App\Policies\CommuneMemberPolicy;
 use App\Policies\ElectionOfficePolicy;
 use App\Policies\PartyAgentPolicy;
 use App\Policies\PartyBranchPolicy;
+use App\Policies\PartyUnitPolicy;
 use App\Policies\GradeCorrectionPolicy;
 use App\Policies\InquiryPolicy;
 use App\Policies\MarketingCampaignPolicy;
@@ -312,6 +314,7 @@ class AuthServiceProvider extends ServiceProvider
         Fund::class => FundPolicy::class,
         FundProvider::class => FundProviderPolicy::class,
         PartyBranch::class => PartyBranchPolicy::class,
+        PartyUnit::class => PartyUnitPolicy::class,
         ElectionOffice::class => ElectionOfficePolicy::class,
         CommuneMember::class => CommuneMemberPolicy::class,
         PartyAgent::class => PartyAgentPolicy::class,

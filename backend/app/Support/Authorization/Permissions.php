@@ -926,6 +926,15 @@ final class Permissions
 
     public const PARTY_DOCUMENTS_DELETE = 'party-documents.delete';
 
+    // Political Party > Party Structure: the party's bodies, posts and departments as a chart.
+    public const PARTY_STRUCTURE_VIEW = 'party-structure.view';
+
+    public const PARTY_STRUCTURE_CREATE = 'party-structure.create';
+
+    public const PARTY_STRUCTURE_UPDATE = 'party-structure.update';
+
+    public const PARTY_STRUCTURE_DELETE = 'party-structure.delete';
+
     // Loan > Customers: people who keep savings with the owner or borrow from them.
     public const LOAN_CUSTOMERS_VIEW = 'loan-customers.view';
 
@@ -1836,6 +1845,10 @@ final class Permissions
                 self::PARTY_DOCUMENTS_CREATE => 'Upload party documents and add folders',
                 self::PARTY_DOCUMENTS_UPDATE => 'Rename and move party documents and folders',
                 self::PARTY_DOCUMENTS_DELETE => 'Delete party documents and folders',
+                self::PARTY_STRUCTURE_VIEW => 'View the party structure and its chart',
+                self::PARTY_STRUCTURE_CREATE => 'Add boxes to the party structure',
+                self::PARTY_STRUCTURE_UPDATE => 'Change boxes of the party structure',
+                self::PARTY_STRUCTURE_DELETE => 'Delete boxes of the party structure',
             ],
             'Fund' => [
                 self::FUNDS_VIEW => 'View funds and their statements',
@@ -2354,6 +2367,7 @@ final class Permissions
                 self::ELECTION_OFFICES_VIEW, self::ELECTION_OFFICES_CREATE, self::ELECTION_OFFICES_UPDATE, self::ELECTION_OFFICES_DELETE,
                 self::COMMUNE_MEMBERS_VIEW, self::COMMUNE_MEMBERS_CREATE, self::COMMUNE_MEMBERS_UPDATE, self::COMMUNE_MEMBERS_DELETE,
                 self::PARTY_DOCUMENTS_VIEW, self::PARTY_DOCUMENTS_CREATE, self::PARTY_DOCUMENTS_UPDATE, self::PARTY_DOCUMENTS_DELETE,
+                self::PARTY_STRUCTURE_VIEW, self::PARTY_STRUCTURE_CREATE, self::PARTY_STRUCTURE_UPDATE, self::PARTY_STRUCTURE_DELETE,
             ],
             // Read-only across the board, with a few write exceptions: the
             // teaching catalog itself (who teaches what, in which room) stays

@@ -162,6 +162,8 @@ final class TabVisibility
         'hide-tab.party.commune-members.summary' => 'Candidates & Agents > Summary',
         'hide-tab.party.commune-members.candidates' => 'Candidates & Agents > Candidates',
         'hide-tab.party.commune-members.agents' => 'Candidates & Agents > Agents',
+        'hide-tab.party.structure.boxes' => 'Party Structure > Structure',
+        'hide-tab.party.structure.chart' => 'Party Structure > Chart',
         'hide-tab.help.articles' => 'Help & Support > Help articles',
         'hide-tab.help.faq' => 'Help & Support > FAQ',
         'hide-tab.help.tickets' => 'Help & Support > Support tickets',
