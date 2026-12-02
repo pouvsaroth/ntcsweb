@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Admin\PartyAgentController;
 use App\Http\Controllers\Api\V1\Admin\PartyAgentPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
 use App\Http\Controllers\Api\V1\Admin\PartyUnitController;
+use App\Http\Controllers\Api\V1\Admin\PartyUnitMemberController;
 use App\Http\Controllers\Api\V1\Admin\PartyReportController;
 use App\Http\Controllers\Api\V1\Admin\PartyLocationController;
 use App\Http\Controllers\Api\V1\Admin\FundProviderController;
@@ -1117,6 +1118,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::apiResource('party-branches', PartyBranchController::class);
         // Political Party > Party Structure: the party's bodies, posts and departments (a tree), and a starting chart.
         Route::post('party-units/sample', [PartyUnitController::class, 'sample'])->name('party-units.sample');
+        // Its members (HRM staff; per branch for a box that repeats per branch).
+        Route::get('party-unit-members/staff-options', [PartyUnitMemberController::class, 'staffOptions'])->name('party-unit-members.staff-options');
+        Route::get('party-unit-members/branch-options', [PartyUnitMemberController::class, 'branchOptions'])->name('party-unit-members.branch-options');
+        Route::apiResource('party-unit-members', PartyUnitMemberController::class)->except('show');
         Route::apiResource('party-units', PartyUnitController::class)->except('show');
         // Political Party > Election offices: offices per election year + each commune's council seats.
         Route::get('election-offices/years', [ElectionOfficeController::class, 'years'])->name('election-offices.years');

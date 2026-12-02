@@ -12,6 +12,9 @@ defineProps<{ node: PartyUnitNode; lang: 'km' | 'en' }>()
 
 const { t } = useI18n()
 
+/** Names shown in a box before "and N more" (a full list is in Structure > Members). */
+const MAX_NAMES = 6
+
 const kindClass: Record<PartyUnit['kind'], string> = {
   body: 'border-primary-600 bg-primary-50',
   person: 'border-neutral-800 bg-white',
@@ -40,6 +43,16 @@ function name(unit: PartyUnit, lang: 'km' | 'en'): string {
       >
         {{ name(node.unit, lang) }}
         <span v-if="node.unit.per_branch" class="mt-1 block text-[11px] font-normal text-amber-700">{{ t('admin.partyStructure.perBranch') }}</span>
+        <!-- Current members (head first); a per-branch box says how many branches have members. -->
+        <span v-if="node.unit.members.length" class="mt-1.5 block border-t border-current/15 pt-1.5 text-xs font-normal text-neutral-700">
+          <span v-for="(m, i) in node.unit.members.slice(0, MAX_NAMES)" :key="i" class="block">
+            {{ m.name }}<span v-if="m.title || m.role !== 'member'" class="text-neutral-500"> — {{ m.title || t(`admin.partyStructure.roles.${m.role}`) }}</span>
+          </span>
+          <span v-if="node.unit.members.length > MAX_NAMES" class="block text-neutral-500">{{ t('admin.partyStructure.andMore', { count: node.unit.members.length - MAX_NAMES }) }}</span>
+        </span>
+        <span v-else-if="node.unit.in_branch && node.unit.branch_count" class="mt-1 block text-[11px] font-normal text-neutral-500">
+          {{ t('admin.partyStructure.branchCount', node.unit.branch_count) }}
+        </span>
       </div>
       <template v-for="side in node.side" :key="side.unit.id">
         <div class="h-0.5 w-8 shrink-0 bg-neutral-500" style="margin-top: 1.2rem" />

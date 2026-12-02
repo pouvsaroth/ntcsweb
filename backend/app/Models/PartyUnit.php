@@ -62,6 +62,28 @@ class PartyUnit extends Model
         return $this->hasMany(self::class, 'parent_id');
     }
 
+    /** @return HasMany<PartyUnitMember, $this> */
+    public function members(): HasMany
+    {
+        return $this->hasMany(PartyUnitMember::class);
+    }
+
+    /** This box or one above it is per branch: it repeats for every party branch. */
+    public function isInBranch(): bool
+    {
+        $parents = PartyUnit::query()->pluck('parent_id', 'id');
+        $flags = PartyUnit::query()->pluck('per_branch', 'id');
+        $seen = [];
+        for ($id = $this->id; $id !== null && ! isset($seen[$id]); $id = $parents[$id] ?? null) {
+            $seen[$id] = true;
+            if ($flags[$id] ?? false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function auditModule(): string
     {
         return 'Political Party';

@@ -19,6 +19,43 @@ export interface PartyUnit {
   in_branch: boolean
   sort_order: number
   remark: string | null
+  /** Current members in chart order (empty for a per-branch box — see branch_count). */
+  members: { name: string; role: PartyMemberRole; title: string | null }[]
+  /** Current members, every branch together. */
+  member_count: number
+  /** Per-branch box: how many branches have a current member. */
+  branch_count: number
+}
+
+export type PartyMemberRole = 'head' | 'deputy' | 'member'
+export const PARTY_MEMBER_ROLES: PartyMemberRole[] = ['head', 'deputy', 'member']
+
+/** One HRM staff member in a box (for a per-branch box, in one branch). */
+export interface PartyUnitMember {
+  id: number
+  party_unit_id: number
+  branch: { id: number; code: string | null; name: string } | null
+  staff: { id: number; name: string; employee_code: string | null; phone: string | null; photo_url: string | null } | null
+  role: PartyMemberRole
+  title: string | null
+  /** yyyy-mm-dd */
+  started_on: string | null
+  ended_on: string | null
+  /** No end date, or one not passed yet. */
+  current: boolean
+  sort_order: number
+  remark: string | null
+}
+
+export interface PartyUnitMemberInput {
+  party_unit_id: number
+  party_branch_id: number | null
+  staff_id: number
+  role: PartyMemberRole
+  title: string | null
+  started_on: string | null
+  ended_on: string | null
+  remark: string | null
 }
 
 export interface PartyUnitInput {
@@ -48,6 +85,16 @@ export const partyStructureService = {
   remove: (id: number) => apiDelete(`/party-units/${id}`),
   /** Fills an empty structure with the party's chart (Annex 4). */
   sample: () => apiPost<PartyUnit[]>('/party-units/sample'),
+
+  members: (unitId: number, branchId: number | null) =>
+    apiGet<PartyUnitMember[]>('/party-unit-members', { params: { unit_id: unitId, branch_id: branchId ?? undefined } }),
+  addMember: (input: PartyUnitMemberInput) => apiPost<PartyUnitMember>('/party-unit-members', input),
+  updateMember: (id: number, input: PartyUnitMemberInput) => apiPut<PartyUnitMember>(`/party-unit-members/${id}`, input),
+  removeMember: (id: number) => apiDelete(`/party-unit-members/${id}`),
+  /** Every active HRM staff member, party candidates and agents too. */
+  staffOptions: () => apiGet<{ id: number; name: string; employee_code: string | null }[]>('/party-unit-members/staff-options'),
+  /** Every active party branch. */
+  branchOptions: () => apiGet<{ id: number; code: string | null; name: string; level: string }[]>('/party-unit-members/branch-options'),
 }
 
 /** The flat list as trees (roots in order). A box whose parent is missing becomes a root. */

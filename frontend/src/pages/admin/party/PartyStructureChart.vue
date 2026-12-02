@@ -39,6 +39,13 @@ function measure() {
 const observer = new ResizeObserver(measure)
 onBeforeUnmount(() => observer.disconnect())
 watch(lang, () => nextTick(measure))
+// At real size a wide chart opens on its middle (the top box), not its left edge.
+watch(fit, (on) => {
+  if (on) return
+  void nextTick(() => {
+    if (frame.value) frame.value.scrollLeft = (frame.value.scrollWidth - frame.value.clientWidth) / 2
+  })
+})
 
 onMounted(async () => {
   try {

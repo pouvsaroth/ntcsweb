@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PartyUnitFormModal from '@/components/admin/PartyUnitFormModal.vue'
+import PartyUnitMembersModal from '@/components/admin/PartyUnitMembersModal.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -79,6 +80,14 @@ function openEdit(unit: PartyUnit) {
   formOpen.value = true
 }
 
+const membersOpen = ref(false)
+const membersOf = ref<PartyUnit | null>(null)
+
+function openMembers(unit: PartyUnit) {
+  membersOf.value = unit
+  membersOpen.value = true
+}
+
 async function remove(unit: PartyUnit) {
   if (!(await confirmDialog.confirm({ message: t('admin.partyStructure.deleteConfirm', { name: unit.name_km }), danger: true }))) return
   error.value = null
@@ -138,12 +147,16 @@ onMounted(load)
           <BaseBadge v-if="node.unit.per_branch" variant="warning">{{ t('admin.partyStructure.perBranch') }}</BaseBadge>
         </div>
         <div class="flex items-center gap-3">
+          <button type="button" class="text-sm font-medium text-neutral-700 hover:text-primary-700" @click="openMembers(node.unit)">
+            {{ t('admin.partyStructure.membersButton') }}
+            <span class="text-neutral-400">({{ node.unit.in_branch ? t('admin.partyStructure.branchCount', node.unit.branch_count) : node.unit.member_count }})</span>
+          </button>
           <button v-if="canCreate" type="button" class="text-sm font-medium text-primary-700 hover:text-primary-800" @click="openAdd(node.unit.id)">
             {{ t('admin.partyStructure.addUnder') }}
           </button>
           <EditIconButton v-if="canUpdate" @click="openEdit(node.unit)" />
           <button
-            v-if="canDelete && !hasChildren(node.unit.id)"
+            v-if="canDelete && !hasChildren(node.unit.id) && node.unit.member_count === 0"
             type="button"
             class="text-sm font-medium text-danger-600 hover:text-red-700"
             @click="remove(node.unit)"
@@ -154,6 +167,7 @@ onMounted(load)
       </li>
     </ul>
 
+    <PartyUnitMembersModal v-model="membersOpen" :unit="membersOf" @changed="load" />
     <PartyUnitFormModal v-model="formOpen" :unit="editing" :parent-id="newParentId" :units="units" @saved="units = $event" />
   </div>
 </template>

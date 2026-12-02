@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\PartyUnit;
+use App\Models\PartyUnitMember;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,9 @@ final class PartyUnitController extends Controller
 
         if ($partyUnit->children()->exists()) {
             throw ValidationException::withMessages(['unit' => __('Move or delete the boxes under this box first.')]);
+        }
+        if ($partyUnit->members()->exists()) {
+            throw ValidationException::withMessages(['unit' => __('Remove the members of this box first (past members too).')]);
         }
 
         $partyUnit->delete();
@@ -135,7 +139,34 @@ final class PartyUnitController extends Controller
             $data['placement'] = 'below';
         }
 
+        // Members are kept per branch only inside a per-branch box: a box (or a box under it)
+        // with members can't move into or out of one, or they'd lose or lack their branch.
+        if ($unit !== null) {
+            $parent = isset($data['parent_id']) ? PartyUnit::query()->find($data['parent_id']) : null;
+            $willBeInBranch = (bool) ($data['per_branch'] ?? $unit->per_branch) || ($parent?->isInBranch() ?? false);
+            if ($willBeInBranch !== $unit->isInBranch() && PartyUnitMember::query()->whereIn('party_unit_id', $this->withBoxesUnder($unit))->exists()) {
+                throw ValidationException::withMessages(['per_branch' => __('This box or a box under it has members: remove them before changing Per branch or moving it.')]);
+            }
+        }
+
         return $data;
+    }
+
+    /** @return list<int> the box and every box under it */
+    private function withBoxesUnder(PartyUnit $unit): array
+    {
+        $children = PartyUnit::query()->get(['id', 'parent_id'])->groupBy('parent_id');
+        $ids = [];
+        $stack = [$unit->id];
+        while ($stack !== []) {
+            $id = array_pop($stack);
+            $ids[] = $id;
+            foreach ($children->get($id, collect()) as $child) {
+                $stack[] = $child->id;
+            }
+        }
+
+        return $ids;
     }
 
     /** @return list<array<string, mixed>> */
@@ -154,6 +185,14 @@ final class PartyUnitController extends Controller
             return false;
         };
 
+        // Current members: names for a box that is not per branch; for a per-branch box, how many branches have someone.
+        $members = PartyUnitMember::query()->current()->with('staff:id,first_name,last_name,deleted_at')->get()->groupBy('party_unit_id');
+        $roleOrder = array_flip(PartyUnitMember::ROLES);
+        $names = fn (PartyUnit $u) => $members->get($u->id, collect())
+            ->sortBy([fn ($a, $b) => $roleOrder[$a->role] <=> $roleOrder[$b->role], fn ($a, $b) => $a->sort_order <=> $b->sort_order])
+            ->map(fn (PartyUnitMember $m) => ['name' => $m->staff?->fullName() ?? '', 'role' => $m->role, 'title' => $m->title])
+            ->values()->all();
+
         return $units->map(fn (PartyUnit $u) => [
             'id' => $u->id,
             'parent_id' => $u->parent_id,
@@ -163,6 +202,9 @@ final class PartyUnitController extends Controller
             'placement' => $u->placement,
             'per_branch' => $u->per_branch,
             'in_branch' => $inBranch($u),
+            'members' => $inBranch($u) ? [] : $names($u),
+            'member_count' => $members->get($u->id, collect())->count(),
+            'branch_count' => $inBranch($u) ? $members->get($u->id, collect())->pluck('party_branch_id')->filter()->unique()->count() : 0,
             'sort_order' => $u->sort_order,
             'remark' => $u->remark,
         ])->values()->all();
