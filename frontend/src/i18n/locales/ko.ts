@@ -7800,6 +7800,11 @@ const ko: MessageSchema = {
       now: '현재',
       removeMemberConfirm: '{name}을(를) 이 상자에서 제외할까요? 기록을 남기려면 종료일을 입력하세요.',
       andMore: '외 {count}명',
+      showBranch: '표시할 지부 위원회',
+      allBranches: '지부 없음 (중앙 상자만)',
+      exportImage: '이미지',
+      printPdf: '인쇄 / PDF',
+      exportFailed: '조직도 이미지를 만들지 못했습니다.',
     },
     partyBranches: {
       subtitle: '주, 군, 코뮌 또는 마을별 정당 지부와 사무소.',

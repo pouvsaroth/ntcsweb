@@ -72,7 +72,7 @@ function segments(text: string, granularity: 'word' | 'grapheme'): string[] {
 }
 
 /** Breaks text into lines no wider than maxWidth, splitting overlong words if needed. */
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = []
   for (const paragraph of text.split('\n')) {
     let line = ''

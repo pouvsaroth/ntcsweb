@@ -4,8 +4,14 @@ import { useI18n } from 'vue-i18n'
 
 import PartyChartBox from '@/components/admin/PartyChartBox.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
-import { buildPartyTree, partyStructureService, type PartyUnit } from '@/services/partyStructure'
+import SearchableSelect from '@/components/ui/SearchableSelect.vue'
+import { PARTY_MEMBER_ROLES, buildPartyTree, partyStructureService, type PartyUnit } from '@/services/partyStructure'
+import { useImagePreviewStore } from '@/stores/imagePreview'
+import { formatDate } from '@/utils/date'
+import { renderPartyChart } from '@/utils/partyChartImage'
+import { printImages } from '@/utils/printImage'
 
 /**
  * Political Party > Party Structure > Chart: the boxes from the Structure tab
@@ -47,6 +53,81 @@ watch(fit, (on) => {
   })
 })
 
+// One branch: boxes that repeat per branch show that branch's members ('' = names only in the other boxes).
+const branchId = ref('')
+const branches = ref<{ id: number; code: string | null; name: string; level: string }[]>([])
+const branchOptions = computed(() => [
+  { value: '', label: t('admin.partyStructure.allBranches') },
+  ...branches.value.map((b) => ({ value: String(b.id), label: b.name, hint: [b.code, t(`admin.partyBranches.levelBranch.${b.level}`)].filter(Boolean).join(' · ') })),
+])
+const hasBranchBoxes = computed(() => units.value.some((u) => u.per_branch))
+const branchName = computed(() => branches.value.find((b) => String(b.id) === branchId.value)?.name ?? null)
+
+async function load() {
+  error.value = null
+  try {
+    units.value = await partyStructureService.list(branchId.value ? Number(branchId.value) : null)
+  } catch {
+    error.value = t('admin.partyStructure.loadFailed')
+  }
+  await nextTick()
+  measure()
+}
+watch(branchId, load)
+
+// --- Image and Print / PDF: the chart drawn on a canvas (utils/partyChartImage.ts) ---
+const exporting = ref<'image' | 'print' | null>(null)
+
+async function chartImage(): Promise<Blob> {
+  // The image's own words follow the chart's language (Khmer / English), not the screen's.
+  const inLang = { locale: lang.value }
+  const roles = Object.fromEntries(PARTY_MEMBER_ROLES.map((role) => [role, t(`admin.partyStructure.roles.${role}`, {}, inLang)]))
+  return renderPartyChart({
+    roots: roots.value,
+    lang: lang.value,
+    title: t('adminNav.items.partyStructure', {}, inLang),
+    subtitle: [branchName.value, formatDate(new Date().toISOString().slice(0, 10))].filter(Boolean).join('  ·  '),
+    labels: {
+      roles,
+      perBranch: t('admin.partyStructure.perBranch', {}, inLang),
+      andMore: (count) => t('admin.partyStructure.andMore', { count }, inLang),
+    },
+  })
+}
+
+function fileName(): string {
+  return `party-structure-${new Date().toISOString().slice(0, 10)}.png`
+}
+
+async function exportImage() {
+  exporting.value = 'image'
+  error.value = null
+  try {
+    useImagePreviewStore().show({ title: t('adminNav.items.partyStructure'), fileName: fileName(), blob: await chartImage() })
+  } catch {
+    error.value = t('admin.partyStructure.exportFailed')
+  } finally {
+    exporting.value = null
+  }
+}
+
+/** The browser's print preview of the chart image — "Save as PDF" there gives the PDF. Landscape unless the chart is taller than wide. */
+async function printChart() {
+  exporting.value = 'print'
+  error.value = null
+  try {
+    const blob = await chartImage()
+    const bitmap = await createImageBitmap(blob)
+    const landscape = bitmap.width >= bitmap.height
+    bitmap.close()
+    await printImages([blob], t('adminNav.items.partyStructure'), landscape ? 'A4 landscape' : 'A4 portrait')
+  } catch {
+    error.value = t('admin.partyStructure.exportFailed')
+  } finally {
+    exporting.value = null
+  }
+}
+
 onMounted(async () => {
   try {
     units.value = await partyStructureService.list()
@@ -55,6 +136,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  if (hasBranchBoxes.value) branches.value = await partyStructureService.branchOptions().catch(() => [])
   await nextTick()
   measure()
   if (frame.value) observer.observe(frame.value)
@@ -90,6 +172,17 @@ onMounted(async () => {
             {{ option === 'km' ? 'ខ្មែរ' : 'English' }}
           </button>
         </div>
+      </div>
+    </div>
+
+    <div v-if="roots.length" class="mb-4 flex flex-wrap items-end justify-between gap-3 print:hidden">
+      <div v-if="hasBranchBoxes" class="w-full sm:w-80">
+        <SearchableSelect v-model="branchId" :options="branchOptions" :label="t('admin.partyStructure.showBranch')" />
+      </div>
+      <span v-else />
+      <div class="flex flex-wrap gap-2">
+        <BaseButton variant="outline" :loading="exporting === 'image'" :disabled="exporting !== null" @click="exportImage">{{ t('admin.partyStructure.exportImage') }}</BaseButton>
+        <BaseButton variant="outline" :loading="exporting === 'print'" :disabled="exporting !== null" @click="printChart">{{ t('admin.partyStructure.printPdf') }}</BaseButton>
       </div>
     </div>
 

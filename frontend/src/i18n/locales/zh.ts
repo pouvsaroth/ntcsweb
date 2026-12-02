@@ -7799,6 +7799,11 @@ const zh: MessageSchema = {
       now: '至今',
       removeMemberConfirm: '将 {name} 从此框移除？如需保留历史，请改填结束日期。',
       andMore: '另有 {count} 人',
+      showBranch: '显示的支部委员会',
+      allBranches: '不选支部（仅全国框）',
+      exportImage: '图片',
+      printPdf: '打印 / PDF',
+      exportFailed: '无法生成结构图图片。',
     },
     partyBranches: {
       subtitle: '政党在各省、县、乡或村的支部和办事处。',

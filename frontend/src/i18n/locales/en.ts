@@ -7804,6 +7804,11 @@ const en = {
       now: 'now',
       removeMemberConfirm: 'Remove {name} from this box? Use an end date instead to keep the history.',
       andMore: 'and {count} more',
+      showBranch: 'Branch committee shown',
+      allBranches: 'No branch (national boxes only)',
+      exportImage: 'Image',
+      printPdf: 'Print / PDF',
+      exportFailed: 'Could not make the chart image.',
     },
     partyBranches: {
       subtitle: "The party's branches and offices, each at a province, district, commune or village.",

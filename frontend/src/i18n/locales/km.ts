@@ -7800,6 +7800,11 @@ const km: MessageSchema = {
       now: 'បច្ចុប្បន្ន',
       removeMemberConfirm: 'ដក {name} ចេញពីប្រអប់នេះ? ប្រើថ្ងៃបញ្ចប់ជំនួស ដើម្បីរក្សាប្រវត្តិ។',
       andMore: 'និង {count} នាក់ទៀត',
+      showBranch: 'បង្ហាញគណៈកម្មាធិការសាខា',
+      allBranches: 'គ្មានសាខា (តែប្រអប់ថ្នាក់ជាតិ)',
+      exportImage: 'រូបភាព',
+      printPdf: 'បោះពុម្ព / PDF',
+      exportFailed: 'មិនអាចបង្កើតរូបភាពតារាងបានទេ។',
     },
     partyBranches: {
       subtitle: 'សាខា និងការិយាល័យរបស់គណបក្ស តាមខេត្ត ស្រុក ឃុំ ឬភូមិ។',

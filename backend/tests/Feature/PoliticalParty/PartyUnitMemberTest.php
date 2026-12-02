@@ -75,6 +75,12 @@ class PartyUnitMemberTest extends TestCase
         $this->assertSame([], $box['members']);
         $this->assertSame(1, $box['branch_count']);
 
+        // The chart for one branch lists that branch's members in its per-branch boxes.
+        $forNorth = collect($this->getJson("/api/v1/party-units?branch_id={$north->id}")->json('data'))->firstWhere('id', $this->chair->id);
+        $this->assertSame(['head'], array_column($forNorth['members'], 'role'));
+        $forSouth = collect($this->getJson("/api/v1/party-units?branch_id={$south->id}")->json('data'))->firstWhere('id', $this->chair->id);
+        $this->assertSame([], $forSouth['members']);
+
         // Outside a per-branch box the branch is dropped.
         $this->add(['party_unit_id' => $this->president->id, 'staff_id' => $dara->id, 'party_branch_id' => $north->id])->assertCreated()->assertJsonPath('data.branch', null);
     }

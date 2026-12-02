@@ -7800,6 +7800,11 @@ const ja: MessageSchema = {
       now: '現在',
       removeMemberConfirm: '{name} をこの枠から外しますか？履歴を残すには終了日を入力してください。',
       andMore: 'ほか {count} 人',
+      showBranch: '表示する支部委員会',
+      allBranches: '支部なし（中央の枠のみ）',
+      exportImage: '画像',
+      printPdf: '印刷 / PDF',
+      exportFailed: '組織図の画像を作成できませんでした。',
     },
     partyBranches: {
       subtitle: '党の支部・事務所（州・郡・コミューン・村ごと）。',

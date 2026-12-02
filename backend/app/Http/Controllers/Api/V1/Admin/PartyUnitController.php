@@ -25,11 +25,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class PartyUnitController extends Controller
 {
-    public function index(): JsonResponse
+    /** With `branch_id`: boxes that repeat per branch list that branch's members (for the chart). */
+    public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', PartyUnit::class);
 
-        return ApiResponse::success($this->present());
+        $branchId = $request->integer('branch_id') ?: null;
+
+        return ApiResponse::success($this->present($branchId));
     }
 
     public function store(Request $request): JsonResponse
@@ -170,7 +173,7 @@ final class PartyUnitController extends Controller
     }
 
     /** @return list<array<string, mixed>> */
-    private function present(): array
+    private function present(?int $branchId = null): array
     {
         $units = PartyUnit::query()->orderBy('sort_order')->orderBy('id')->get();
         $byId = $units->keyBy('id');
@@ -188,7 +191,8 @@ final class PartyUnitController extends Controller
         // Current members: names for a box that is not per branch; for a per-branch box, how many branches have someone.
         $members = PartyUnitMember::query()->current()->with('staff:id,first_name,last_name,deleted_at')->get()->groupBy('party_unit_id');
         $roleOrder = array_flip(PartyUnitMember::ROLES);
-        $names = fn (PartyUnit $u) => $members->get($u->id, collect())
+        $names = fn (PartyUnit $u, ?int $branch = null) => $members->get($u->id, collect())
+            ->when($branch !== null, fn ($rows) => $rows->where('party_branch_id', $branch))
             ->sortBy([fn ($a, $b) => $roleOrder[$a->role] <=> $roleOrder[$b->role], fn ($a, $b) => $a->sort_order <=> $b->sort_order])
             ->map(fn (PartyUnitMember $m) => ['name' => $m->staff?->fullName() ?? '', 'role' => $m->role, 'title' => $m->title])
             ->values()->all();
@@ -202,7 +206,7 @@ final class PartyUnitController extends Controller
             'placement' => $u->placement,
             'per_branch' => $u->per_branch,
             'in_branch' => $inBranch($u),
-            'members' => $inBranch($u) ? [] : $names($u),
+            'members' => $inBranch($u) ? ($branchId !== null ? $names($u, $branchId) : []) : $names($u),
             'member_count' => $members->get($u->id, collect())->count(),
             'branch_count' => $inBranch($u) ? $members->get($u->id, collect())->pluck('party_branch_id')->filter()->unique()->count() : 0,
             'sort_order' => $u->sort_order,

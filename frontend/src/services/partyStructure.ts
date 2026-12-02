@@ -79,7 +79,8 @@ export interface PartyUnitNode {
 export const PARTY_UNIT_KINDS: PartyUnitKind[] = ['body', 'person', 'department', 'group']
 
 export const partyStructureService = {
-  list: () => apiGet<PartyUnit[]>('/party-units'),
+  /** With a branch: boxes that repeat per branch list that branch's members. */
+  list: (branchId: number | null = null) => apiGet<PartyUnit[]>('/party-units', { params: { branch_id: branchId ?? undefined } }),
   create: (input: PartyUnitInput) => apiPost<{ id: number; units: PartyUnit[] }>('/party-units', input),
   update: (id: number, input: PartyUnitInput) => apiPut<{ id: number; units: PartyUnit[] }>(`/party-units/${id}`, input),
   remove: (id: number) => apiDelete(`/party-units/${id}`),
