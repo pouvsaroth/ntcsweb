@@ -76,7 +76,8 @@ watch(
       key: i,
       party: entry.party ?? '',
       fund_provider_id: entry.fund_provider_id ?? null,
-      staff_id: entry.staff_id ?? null,
+      // A provider added from staff carries both; the provider is enough (the server adds the staff member back).
+      staff_id: entry.fund_provider_id ? null : (entry.staff_id ?? null),
       amount: String(entry.amount),
       transacted_on: all.transacted_on,
       for_month: all.for_month,

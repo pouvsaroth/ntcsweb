@@ -9,4 +9,5 @@ return [
     'currency' => 'Currency',
     'total' => 'Total',
     'no_name' => 'No name',
+    'owes' => 'Still owes',
 ];
