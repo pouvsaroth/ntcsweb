@@ -2,7 +2,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import FundProviderDutyModal from '@/components/admin/FundProviderDutyModal.vue'
 import FundProviderFormModal from '@/components/admin/FundProviderFormModal.vue'
+import FundProviderFromStaffModal from '@/components/admin/FundProviderFromStaffModal.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -13,7 +15,7 @@ import DataTable from '@/components/ui/DataTable.vue'
 import EditIconButton from '@/components/ui/EditIconButton.vue'
 import { usePaginatedResource } from '@/composables/usePaginatedResource'
 import { lookupsService } from '@/services/lookups'
-import { fundProvidersService, type FundProvider } from '@/services/fundProviders'
+import { fundProvidersService, type FundProvider, type FundProviderDuty } from '@/services/fundProviders'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
 import { ApiRequestError } from '@/types/api'
@@ -50,11 +52,14 @@ const statusFilter = ref('true')
 const statusOptions = computed(() => [
   { value: 'true', label: t('admin.fundProviders.active') },
   { value: 'false', label: t('admin.fundProviders.inactive') },
+  { value: 'duty', label: t('admin.fundProviders.filterDuty') },
   { value: '', label: t('admin.fundProviders.filterAll') },
 ])
 function onStatus(value: string) {
   statusFilter.value = value
-  setFilter('is_active', value || undefined)
+  // "Duty providers": a duty this month, active or not.
+  setFilter('duty', value === 'duty' ? 'true' : undefined)
+  setFilter('is_active', value === 'duty' ? undefined : value || undefined)
 }
 
 const columns = computed(() => [
@@ -63,6 +68,7 @@ const columns = computed(() => [
   { key: 'gender', label: t('admin.fundProviders.gender') },
   { key: 'phone', label: t('admin.fundProviders.phone') },
   { key: 'given', label: t('admin.fundProviders.given'), align: 'text-right' },
+  { key: 'duty', label: t('admin.fundProviders.duty') },
   { key: 'is_active', label: t('admin.fundProviders.status') },
   ...(canManage.value ? [{ key: 'actions', label: '', align: 'text-right' }] : []),
 ])
@@ -73,6 +79,17 @@ function givenText(row: FundProvider): string {
   if (row.given?.USD) parts.push(formatMoney(row.given.USD, 'USD'))
   if (row.given?.KHR) parts.push(formatMoney(row.given.KHR, 'KHR'))
   return parts.length ? parts.join(' · ') : '—'
+}
+
+/** "$10.00 / month · Welfare" for each duty running this month. */
+const dutyText = (d: FundProviderDuty) => `${t('admin.fundProviders.perMonth', { amount: formatMoney(d.amount, d.fund?.currency ?? 'USD') })} · ${d.fund?.name ?? '—'}`
+
+const fromStaffOpen = ref(false)
+const dutyOpen = ref(false)
+const dutyFor = ref<FundProvider | null>(null)
+function openDuty(provider: FundProvider) {
+  dutyFor.value = provider
+  dutyOpen.value = true
 }
 
 const modalOpen = ref(false)
@@ -116,7 +133,10 @@ onMounted(() => {
         @input="setSearch(($event.target as HTMLInputElement).value)"
       />
       <BaseSelect class="w-36" :model-value="statusFilter" :options="statusOptions" @update:model-value="onStatus" />
-      <BaseButton v-if="canCreate" class="ml-auto shrink-0" @click="open(null)">{{ t('admin.fundProviders.add') }}</BaseButton>
+      <div v-if="canCreate" class="ml-auto flex shrink-0 gap-2">
+        <BaseButton variant="outline" @click="fromStaffOpen = true">{{ t('admin.fundProviders.addFromStaff') }}</BaseButton>
+        <BaseButton @click="open(null)">{{ t('admin.fundProviders.add') }}</BaseButton>
+      </div>
     </div>
 
     <BaseAlert v-if="error || deleteError" variant="danger" class="mb-4">{{ error || deleteError }}</BaseAlert>
@@ -133,13 +153,16 @@ onMounted(() => {
             <div class="min-w-0">
               <p class="truncate font-medium text-neutral-900">{{ row.name }}</p>
               <p class="mt-0.5 text-xs text-neutral-500">{{ row.code }}<template v-if="row.gender"> · {{ genderLabel(row.gender) }}</template><template v-if="row.phone"> · {{ row.phone }}</template></p>
+              <p v-if="row.staff_id" class="mt-0.5 text-xs text-primary-700">{{ t('admin.fundProviders.staffTag') }}<template v-if="row.employee_code"> · {{ row.employee_code }}</template></p>
               <p class="mt-1 text-sm font-semibold tabular-nums text-green-700">{{ givenText(row) }}</p>
+              <p v-for="d in row.current_duties ?? []" :key="d.id" class="text-xs text-amber-700">{{ dutyText(d) }}</p>
             </div>
             <BaseBadge :variant="row.is_active ? 'success' : 'neutral'">
               {{ row.is_active ? t('admin.fundProviders.active') : t('admin.fundProviders.inactive') }}
             </BaseBadge>
           </div>
           <div v-if="canManage" class="mt-2 flex items-center justify-end gap-3">
+            <button v-if="canUpdate" type="button" class="text-sm font-medium text-primary-700 hover:text-primary-800" @click="openDuty(row)">{{ t('admin.fundProviders.duty') }}</button>
             <EditIconButton v-if="canUpdate" @click="open(row)" />
             <button v-if="canDelete" type="button" class="text-sm font-medium text-danger-600 hover:text-red-700" @click="remove(row)">
               {{ t('admin.fundProviders.delete') }}
@@ -153,7 +176,12 @@ onMounted(() => {
       <template #cell-code="{ row }"><span class="tabular-nums text-neutral-600">{{ row.code }}</span></template>
       <template #cell-name="{ row }">
         <p class="font-medium text-neutral-900">{{ row.name }}</p>
+        <p v-if="row.staff_id" class="text-xs text-primary-700">{{ t('admin.fundProviders.staffTag') }}<template v-if="row.employee_code"> · {{ row.employee_code }}</template></p>
         <p v-if="row.address" class="max-w-xs truncate text-xs text-neutral-500">{{ row.address }}</p>
+      </template>
+      <template #cell-duty="{ row }">
+        <p v-for="d in row.current_duties ?? []" :key="d.id" class="whitespace-nowrap text-sm text-amber-700">{{ dutyText(d) }}</p>
+        <span v-if="!row.current_duties?.length" class="text-neutral-300">—</span>
       </template>
       <template #cell-gender="{ row }">{{ genderLabel(row.gender) }}</template>
       <template #cell-phone="{ row }">{{ row.phone ?? '—' }}</template>
@@ -164,7 +192,8 @@ onMounted(() => {
         </BaseBadge>
       </template>
       <template #cell-actions="{ row }">
-        <div class="flex justify-end gap-2">
+        <div class="flex items-center justify-end gap-2">
+          <button v-if="canUpdate" type="button" class="text-sm font-medium text-primary-700 hover:text-primary-800" @click="openDuty(row)">{{ t('admin.fundProviders.duty') }}</button>
           <EditIconButton v-if="canUpdate" @click="open(row)" />
           <button v-if="canDelete" type="button" class="text-sm font-medium text-danger-600 hover:text-red-700" @click="remove(row)">
             {{ t('admin.fundProviders.delete') }}
@@ -176,5 +205,7 @@ onMounted(() => {
     <BasePagination v-if="meta" :meta="meta" sticky class="mt-4" @update:page="setPage" />
 
     <FundProviderFormModal v-model="modalOpen" :provider="editing" @saved="fetch()" />
+    <FundProviderFromStaffModal v-model="fromStaffOpen" @saved="fetch()" />
+    <FundProviderDutyModal v-model="dutyOpen" :provider="dutyFor" @saved="fetch()" />
   </div>
 </template>

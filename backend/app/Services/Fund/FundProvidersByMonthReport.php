@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Fund;
 
+use App\Models\FundProviderDuty;
 use App\Models\FundTransaction;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
@@ -90,20 +91,28 @@ final class FundProvidersByMonthReport
                 'code' => $isProvider ? $line->provider_code : ($isStaff ? $line->employee_code : null),
                 'name' => $isProvider ? $line->provider_name : ($isStaff ? trim("{$line->first_name} {$line->last_name}") : null),
                 'currency' => $currency,
-                'months' => array_fill_keys($months, 0.0),
-                'total' => 0.0,
-                'entries' => 0,
+                ...$this->blankRow($months),
             ];
             $rows[$key]['months'][$m] = ($rows[$key]['months'][$m] ?? 0) + $amount;
             $rows[$key]['total'] += $amount;
             $rows[$key]['entries']++;
 
-            $totals[$currency] ??= ['currency' => $currency, 'months' => array_fill_keys($months, 0.0), 'total' => 0.0, 'people' => 0];
+            $totals[$currency] ??= $this->blankTotal($currency, $months);
             $totals[$currency]['months'][$m] = ($totals[$currency]['months'][$m] ?? 0) + $amount;
             $totals[$currency]['total'] += $amount;
         }
 
-        $round = fn (array $r) => [...$r, 'months' => array_map(fn ($v) => round($v, 2), $r['months']), 'total' => round($r['total'], 2)];
+        $this->addDuties($rows, $totals, $months, $kind, $id, $filters['fund_type'] ?? null, $now->format('Y-m'));
+
+        $money = fn (array $values) => array_map(fn ($v) => round($v, 2), $values);
+        $round = fn (array $r) => [
+            ...$r,
+            'months' => $money($r['months']),
+            'total' => round($r['total'], 2),
+            'due' => $r['due'] === null ? null : $money($r['due']),
+            'due_total' => round($r['due_total'], 2),
+            'owed' => round($r['owed'], 2),
+        ];
         $rows = array_values(array_map($round, $rows));
         // USD then KHR, then biggest giver first; unnamed money in last.
         usort($rows, fn ($a, $b) => [$a['currency'] !== 'USD', $a['currency'], $a['name'] === null ? 1 : 0, -$a['total'], (string) $a['name']]
@@ -124,6 +133,98 @@ final class FundProvidersByMonthReport
             'rows' => $rows,
             'totals' => $totals,
         ];
+    }
+
+    /** @param list<string> $months */
+    private function blankRow(array $months): array
+    {
+        return [
+            'months' => array_fill_keys($months, 0.0),
+            'total' => 0.0,
+            'entries' => 0,
+            // Duty provider: what was due each month (null: no duty in the period),
+            // and what is still owed for months up to this one.
+            'due' => null,
+            'due_total' => 0.0,
+            'owed' => 0.0,
+            'owed_months' => 0,
+        ];
+    }
+
+    /** @param list<string> $months */
+    private function blankTotal(string $currency, array $months): array
+    {
+        return ['currency' => $currency, ...$this->blankRow($months), 'people' => 0];
+    }
+
+    /**
+     * Duty providers (Fund > Providers > Duty): what each was due per month
+     * in the fund's currency, and what is still owed — due minus given, for
+     * months up to the current one. A duty provider who gave nothing in the
+     * period still gets a row. Not shown when the report is for staff only.
+     *
+     * @param  array<string, array<string, mixed>>  $rows
+     * @param  array<string, array<string, mixed>>  $totals
+     * @param  list<string>  $months
+     */
+    private function addDuties(array &$rows, array &$totals, array $months, ?string $kind, ?string $id, ?string $fundType, string $currentMonth): void
+    {
+        if ($kind === 'staff' || $months === []) {
+            return;
+        }
+
+        $duties = FundProviderDuty::query()
+            ->with(['fund:id,currency,fund_type', 'provider:id,code,name'])
+            ->whereDate('from_month', '<=', end($months).'-01')
+            ->where(fn ($q) => $q->whereNull('to_month')->orWhereDate('to_month', '>=', $months[0].'-01'))
+            ->when($kind === 'provider' && $id !== null, fn ($q) => $q->where('fund_provider_id', (int) $id))
+            ->when($fundType, fn ($q, $type) => $q->whereHas('fund', fn ($f) => $f->where('fund_type', $type)))
+            ->get();
+
+        foreach ($duties as $duty) {
+            if ($duty->fund === null || $duty->provider === null) {
+                continue;
+            }
+            $currency = (string) $duty->fund->currency;
+            $key = 'p'.$duty->fund_provider_id.'|'.$currency;
+            $rows[$key] ??= [
+                'key' => $key,
+                'provider_id' => (int) $duty->fund_provider_id,
+                'staff_id' => null,
+                'code' => $duty->provider->code,
+                'name' => $duty->provider->name,
+                'currency' => $currency,
+                ...$this->blankRow($months),
+            ];
+            $totals[$currency] ??= $this->blankTotal($currency, $months);
+            $rows[$key]['due'] ??= array_fill_keys($months, 0.0);
+            $totals[$currency]['due'] ??= array_fill_keys($months, 0.0);
+
+            foreach ($months as $m) {
+                if (! $duty->covers($m)) {
+                    continue;
+                }
+                $amount = (float) $duty->amount;
+                $rows[$key]['due'][$m] += $amount;
+                $rows[$key]['due_total'] += $amount;
+                $totals[$currency]['due'][$m] += $amount;
+                $totals[$currency]['due_total'] += $amount;
+            }
+        }
+
+        foreach ($rows as $key => $row) {
+            if ($row['due'] === null) {
+                continue;
+            }
+            foreach ($months as $m) {
+                $short = $row['due'][$m] - $row['months'][$m];
+                if ($m <= $currentMonth && $short > 0.005) {
+                    $rows[$key]['owed'] += $short;
+                    $rows[$key]['owed_months']++;
+                    $totals[$row['currency']]['owed'] += $short;
+                }
+            }
+        }
     }
 
     public static function money(float $amount, string $currency): string
@@ -147,6 +248,7 @@ final class FundProvidersByMonthReport
             $options->setColumnWidth(13, $i + 5);
         }
         $options->setColumnWidth(15, count($months) + 5);
+        $options->setColumnWidth(15, count($months) + 6);
 
         $path = tempnam(sys_get_temp_dir(), 'fundmonth');
         $writer = new Writer($options);
@@ -160,7 +262,7 @@ final class FundProvidersByMonthReport
         $writer->addRow(Row::fromValues([]));
         $writer->addRow(Row::fromValues([
             __('fund_report.no'), __('fund_report.code'), __('fund_report.provided_by'), __('fund_report.currency'),
-            ...array_map($label, $months), __('fund_report.total'),
+            ...array_map($label, $months), __('fund_report.total'), __('fund_report.owes'),
         ], $head));
 
         foreach ($report['totals'] as $total) {
@@ -171,12 +273,12 @@ final class FundProvidersByMonthReport
                 }
                 $writer->addRow(Row::fromValues([
                     ++$n, $row['code'] ?? '', $row['name'] ?? __('fund_report.no_name'), $row['currency'],
-                    ...array_map(fn ($m) => $row['months'][$m] ?: null, $months), $row['total'],
+                    ...array_map(fn ($m) => $row['months'][$m] ?: null, $months), $row['total'], ($row['owed'] ?? 0) ?: null,
                 ]));
             }
             $writer->addRow(Row::fromValues([
                 '', '', __('fund_report.total'), $total['currency'],
-                ...array_map(fn ($m) => $total['months'][$m], $months), $total['total'],
+                ...array_map(fn ($m) => $total['months'][$m], $months), $total['total'], ($total['owed'] ?? 0) ?: null,
             ], $head));
             $writer->addRow(Row::fromValues([]));
         }

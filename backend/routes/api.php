@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\Admin\PartyUnitMemberController;
 use App\Http\Controllers\Api\V1\Admin\PartyReportController;
 use App\Http\Controllers\Api\V1\Admin\PartyLocationController;
 use App\Http\Controllers\Api\V1\Admin\FundProviderController;
+use App\Http\Controllers\Api\V1\Admin\FundProviderDutyController;
 use App\Http\Controllers\Api\V1\Admin\FundTypeController;
 use App\Http\Controllers\Api\V1\Admin\FundReportController;
 use App\Http\Controllers\Api\V1\Admin\FundProvidersByMonthController;
@@ -1108,7 +1109,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('fund-reports/providers-by-month/excel', [FundProvidersByMonthController::class, 'excel'])->name('fund-reports.providers-by-month.excel');
         Route::apiResource('funds', FundController::class);
         // Fund > Providers: the people who give money to the funds.
+        // Add from staff: working staff who are not a provider yet (before the resource, so it isn't read as an id).
+        Route::get('fund-providers/staff-options', [FundProviderController::class, 'staffOptions'])->name('fund-providers.staff-options');
         Route::apiResource('fund-providers', FundProviderController::class);
+        // Duty provider: a set amount to a fund every month from a month.
+        Route::post('fund-providers/{fundProvider}/duties', [FundProviderDutyController::class, 'store'])->name('fund-providers.duties.store');
+        Route::put('fund-provider-duties/{duty}', [FundProviderDutyController::class, 'update'])->name('fund-provider-duties.update');
+        Route::delete('fund-provider-duties/{duty}', [FundProviderDutyController::class, 'destroy'])->name('fund-provider-duties.destroy');
         // The "+" beside Fund type: add a FUND_TYPE Base Data value.
         Route::post('fund-types', [FundTypeController::class, 'store'])->name('fund-types.store');
         // Political Party > Locations: provinces, districts, communes, villages by name or code.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseAlert from '@/components/ui/BaseAlert.vue'
@@ -20,6 +20,8 @@ const form = reactive<FundProviderInput>({ name: '', gender: '', phone: '', addr
 const errors = ref<Record<string, string[]>>({})
 const saveError = ref<string | null>(null)
 const saving = ref(false)
+/** Added from staff: name, gender and phone follow the staff record. */
+const fromStaff = computed(() => !!props.provider?.staff_id)
 
 watch(
   () => props.modelValue,
@@ -63,16 +65,18 @@ async function save() {
   >
     <form class="space-y-4" @submit.prevent="save">
       <BaseAlert v-if="saveError" variant="danger">{{ saveError }}</BaseAlert>
-      <BaseInput v-model="form.name" required :label="t('admin.fundProviders.name')" :error="errors.name?.[0]" />
+      <p v-if="fromStaff" class="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-600">{{ t('admin.fundProviders.fromStaffLocked') }}</p>
+      <BaseInput v-model="form.name" required :disabled="fromStaff" :label="t('admin.fundProviders.name')" :error="errors.name?.[0]" />
       <div class="grid gap-4 sm:grid-cols-2">
         <LookupSelect
           v-model="form.gender"
           category="GENDER"
+          :disabled="fromStaff"
           :label="t('admin.fundProviders.gender')"
           :placeholder="t('admin.fundProviders.selectGender')"
           :error="errors.gender?.[0]"
         />
-        <BaseInput v-model="form.phone" :label="t('admin.fundProviders.phone')" :error="errors.phone?.[0]" />
+        <BaseInput v-model="form.phone" :disabled="fromStaff" :label="t('admin.fundProviders.phone')" :error="errors.phone?.[0]" />
       </div>
       <BaseInput v-model="form.address" :label="t('admin.fundProviders.address')" :error="errors.address?.[0]" />
       <BaseInput v-model="form.notes" :label="t('admin.fundProviders.notes')" :error="errors.notes?.[0]" />

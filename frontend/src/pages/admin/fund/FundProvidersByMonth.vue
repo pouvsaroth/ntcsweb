@@ -48,7 +48,8 @@ async function loadOptions() {
     { value: 'providers', label: t('admin.fundByMonth.allProviders') },
     { value: 'staff', label: t('admin.fundByMonth.allStaff') },
     ...providers.map((p) => ({ value: `provider:${p.id}`, label: p.name, hint: [t('admin.fundByMonth.provider'), p.code].filter(Boolean).join(' · ') })),
-    ...staff.map((s) => ({ value: `staff:${s.id}`, label: s.name, hint: [t('admin.fundByMonth.staff'), s.employee_code].filter(Boolean).join(' · ') })),
+    // Staff who are also providers are listed once, as the provider.
+    ...staff.filter((s) => !s.provider_id).map((s) => ({ value: `staff:${s.id}`, label: s.name, hint: [t('admin.fundByMonth.staff'), s.employee_code].filter(Boolean).join(' · ') })),
   ]
 }
 
@@ -87,8 +88,15 @@ const money = (amount: number, currency: 'USD' | 'KHR') => formatMoney(amount, c
 const nameOf = (row: FundProvidersByMonthRow) => row.name ?? t('admin.fundByMonth.noName')
 const kindOf = (row: FundProvidersByMonthRow) =>
   row.provider_id !== null ? t('admin.fundByMonth.provider') : row.staff_id !== null ? t('admin.fundByMonth.staff') : ''
-/** Phone cards list only the months with money. */
-const givenMonths = (row: FundProvidersByMonthRow) => Object.entries(row.months).filter(([, v]) => v > 0)
+/** Phone cards list only the months with money, or with a duty. */
+const givenMonths = (row: FundProvidersByMonthRow) => Object.entries(row.months).filter(([m, v]) => v > 0 || (row.due?.[m] ?? 0) > 0)
+
+// Duty providers: what was due, and months not fully given (up to this month).
+const currentMonth = thisMonth()
+const dueOf = (row: FundProvidersByMonthRow, month: string) => row.due?.[month] ?? 0
+const isShort = (row: FundProvidersByMonthRow, month: string) =>
+  month <= currentMonth && dueOf(row, month) - (row.months[month] ?? 0) > 0.005
+const hasDuty = (rows: FundProvidersByMonthRow[]) => rows.some((r) => r.due !== null)
 
 onMounted(() => {
   loadOptions()
@@ -143,12 +151,17 @@ onMounted(() => {
                 <p class="truncate text-sm font-semibold text-neutral-900">{{ nameOf(row) }}</p>
                 <p class="text-xs text-neutral-500">{{ [kindOf(row), row.code].filter(Boolean).join(' · ') }}</p>
               </div>
-              <p class="shrink-0 text-sm font-semibold text-green-700">{{ money(row.total, row.currency) }}</p>
+              <div class="shrink-0 text-right">
+                <p class="text-sm font-semibold text-green-700">{{ money(row.total, row.currency) }}</p>
+                <p v-if="row.owed > 0" class="text-xs font-semibold text-danger-600">{{ t('admin.fundByMonth.owes', { amount: money(row.owed, row.currency) }) }}</p>
+              </div>
             </div>
             <dl class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
               <template v-for="[month, amount] in givenMonths(row)" :key="month">
                 <dt class="text-neutral-500">{{ formatMonth(month) }}</dt>
-                <dd class="text-right text-neutral-800">{{ money(amount, row.currency) }}</dd>
+                <dd class="text-right" :class="isShort(row, month) ? 'text-danger-600' : 'text-neutral-800'">
+                  {{ money(amount, row.currency) }}<span v-if="dueOf(row, month)" class="text-xs text-neutral-400"> / {{ money(dueOf(row, month), row.currency) }}</span>
+                </dd>
               </template>
             </dl>
           </div>
@@ -175,6 +188,7 @@ onMounted(() => {
                 <th class="sticky left-0 bg-neutral-50 px-3 py-3 text-left">{{ t('admin.fundByMonth.providedBy') }}</th>
                 <th v-for="month in report.months" :key="month" class="whitespace-nowrap px-3 py-3 text-right">{{ formatMonth(month) }}</th>
                 <th class="px-3 py-3 text-right">{{ t('admin.fundByMonth.total') }}</th>
+                <th v-if="hasDuty(block.rows)" class="whitespace-nowrap px-3 py-3 text-right">{{ t('admin.fundByMonth.owesColumn') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-neutral-100">
@@ -184,10 +198,19 @@ onMounted(() => {
                   <p class="whitespace-nowrap font-medium text-neutral-900">{{ nameOf(row) }}</p>
                   <p class="whitespace-nowrap text-xs text-neutral-500">{{ [kindOf(row), row.code].filter(Boolean).join(' · ') }}</p>
                 </td>
-                <td v-for="month in report.months" :key="month" class="whitespace-nowrap px-3 py-2 text-right" :class="row.months[month] ? 'text-neutral-800' : 'text-neutral-300'">
+                <td
+                  v-for="month in report.months"
+                  :key="month"
+                  class="whitespace-nowrap px-3 py-2 text-right"
+                  :class="isShort(row, month) ? 'bg-danger-50 text-danger-600' : row.months[month] ? 'text-neutral-800' : 'text-neutral-300'"
+                >
                   {{ row.months[month] ? money(row.months[month], row.currency) : '—' }}
+                  <span v-if="dueOf(row, month)" class="block text-xs text-neutral-400">{{ t('admin.fundByMonth.dueOf', { amount: money(dueOf(row, month), row.currency) }) }}</span>
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right font-semibold text-green-700">{{ money(row.total, row.currency) }}</td>
+                <td v-if="hasDuty(block.rows)" class="whitespace-nowrap px-3 py-2 text-right font-semibold" :class="row.owed > 0 ? 'text-danger-600' : 'text-neutral-300'">
+                  {{ row.owed > 0 ? money(row.owed, row.currency) : '—' }}
+                </td>
               </tr>
             </tbody>
             <tfoot class="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
@@ -196,6 +219,7 @@ onMounted(() => {
                 <td class="sticky left-0 bg-neutral-50 px-3 py-2">{{ t('admin.fundByMonth.total') }}</td>
                 <td v-for="month in report.months" :key="month" class="whitespace-nowrap px-3 py-2 text-right">{{ block.total.months[month] ? money(block.total.months[month], block.total.currency) : '—' }}</td>
                 <td class="whitespace-nowrap px-3 py-2 text-right">{{ money(block.total.total, block.total.currency) }}</td>
+                <td v-if="hasDuty(block.rows)" class="whitespace-nowrap px-3 py-2 text-right text-danger-600">{{ block.total.owed > 0 ? money(block.total.owed, block.total.currency) : '—' }}</td>
               </tr>
             </tfoot>
           </table>

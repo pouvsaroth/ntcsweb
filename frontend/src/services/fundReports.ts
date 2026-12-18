@@ -80,6 +80,12 @@ export interface FundProvidersByMonthRow {
   months: Record<string, number>
   total: number
   entries: number
+  /** Duty provider: what was due each month (null: no duty in the period). */
+  due: Record<string, number> | null
+  due_total: number
+  /** Due minus given, for months up to this one. */
+  owed: number
+  owed_months: number
 }
 
 export interface FundProvidersByMonthTotal {
@@ -88,6 +94,9 @@ export interface FundProvidersByMonthTotal {
   total: number
   /** Named providers / staff with money in. */
   people: number
+  due: Record<string, number> | null
+  due_total: number
+  owed: number
 }
 
 export interface FundProvidersByMonth {

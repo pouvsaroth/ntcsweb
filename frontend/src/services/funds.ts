@@ -131,6 +131,8 @@ export interface FundStaffOption {
   id: number
   name: string
   employee_code: string | null
+  /** Also a Fund > Providers entry (added from staff): pickers list them once, as that provider. */
+  provider_id?: number | null
 }
 
 /**

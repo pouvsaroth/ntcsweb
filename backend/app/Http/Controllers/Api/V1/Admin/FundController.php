@@ -10,6 +10,7 @@ use App\Http\Resources\FundResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Fund;
 use App\Models\FundProvider;
+use App\Models\FundProviderDuty;
 use App\Models\FundTransaction;
 use App\Models\LookupValue;
 use App\Models\Staff;
@@ -134,6 +135,9 @@ final class FundController extends Controller
         if ($fund->entries()->exists()) {
             throw ValidationException::withMessages(['status' => __('This fund has money in or out. Remove them first, or close the fund.')]);
         }
+        if (FundProviderDuty::query()->where('fund_id', $fund->id)->exists()) {
+            throw ValidationException::withMessages(['status' => __('Duty providers give to this fund every month. Remove their duty first, or close the fund.')]);
+        }
         $fund->delete();
 
         return ApiResponse::noContent();
@@ -196,9 +200,12 @@ final class FundController extends Controller
     {
         $this->authorize('viewAny', Fund::class);
 
+        // provider_id: they are also a Fund > Providers entry (added from
+        // staff), so pickers can list them once, as that provider.
+        $providerOf = FundProvider::query()->whereNotNull('staff_id')->pluck('id', 'staff_id');
         $staff = Staff::query()->employees()->active()->orderBy('first_name')->orderBy('last_name')
             ->get(['id', 'first_name', 'last_name', 'employee_code'])
-            ->map(fn (Staff $s) => ['id' => $s->id, 'name' => $s->fullName(), 'employee_code' => $s->employee_code]);
+            ->map(fn (Staff $s) => ['id' => $s->id, 'name' => $s->fullName(), 'employee_code' => $s->employee_code, 'provider_id' => $providerOf[$s->id] ?? null]);
 
         return ApiResponse::success($staff);
     }
@@ -223,8 +230,21 @@ final class FundController extends Controller
      */
     private function withProvider(array $data): array
     {
+        // A staff member who is also a provider (added from staff) counts
+        // as that provider, whichever of the two was picked — so their
+        // money in and their monthly duty line up on Providers by month.
+        $linked = empty($data['fund_provider_id']) && ! empty($data['staff_id'])
+            ? FundProvider::query()->where('staff_id', $data['staff_id'])->value('id')
+            : null;
+        if ($linked !== null) {
+            $data['fund_provider_id'] = $linked;
+        }
+
         if (! empty($data['fund_provider_id'])) {
-            $data['party'] = FundProvider::query()->whereKey($data['fund_provider_id'])->value('name');
+            $provider = FundProvider::query()->find($data['fund_provider_id']);
+            $data['party'] = $provider?->name;
+            // Kept on the row too, so the staff member's own history still finds it.
+            $data['staff_id'] = $provider?->staff_id;
         } elseif (! empty($data['staff_id'])) {
             $data['party'] = Staff::query()->find($data['staff_id'])?->fullName();
         }

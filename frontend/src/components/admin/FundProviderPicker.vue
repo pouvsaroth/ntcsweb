@@ -24,7 +24,8 @@ const canAdd = computed(() => auth.can('funds.create'))
 const staff = ref<FundStaffOption[]>([])
 const providers = ref<FundProvider[]>([])
 const options = computed(() => [
-  ...staff.value.map((s) => ({
+  // Staff who are also providers are listed once, as the provider.
+  ...staff.value.filter((s) => !s.provider_id).map((s) => ({
     value: `staff:${s.id}`,
     // The tag first, so a long name never cuts it off.
     label: `${t('admin.funds.staffTag')}: ${s.name}${s.employee_code ? ` · ${s.employee_code}` : ''}`,

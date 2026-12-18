@@ -179,6 +179,11 @@ class Staff extends Model
             if ($staff->wasRecentlyCreated || $staff->wasChanged(['status', 'user_id'])) {
                 DB::connection('tenant')->afterCommit(fn () => app(StaffLoginAccessService::class)->sync($staff));
             }
+
+            // Fund > Providers added from this staff member follow their name, gender and phone.
+            if ($staff->wasChanged(['first_name', 'last_name', 'gender', 'phone'])) {
+                FundProvider::syncFromStaff($staff);
+            }
         });
 
         // Mirrors Student: a soft-deleted staff member still holds all three
