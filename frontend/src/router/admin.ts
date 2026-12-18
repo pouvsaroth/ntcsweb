@@ -1057,6 +1057,13 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'adminNav.items.invoices' },
   },
   {
+    // Monthly students: students who pay by month and the courses they study, with dates.
+    path: 'invoices/monthly-students',
+    name: 'admin.invoices.monthly-students',
+    component: () => import('@/pages/admin/MonthlyStudents.vue'),
+    meta: { permission: 'invoices.view', titleKey: 'adminNav.items.invoices' },
+  },
+  {
     // Left but still owes: students who left a course or the school with money still owed.
     path: 'invoices/left-owing',
     name: 'admin.invoices.left-owing',

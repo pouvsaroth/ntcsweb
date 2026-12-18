@@ -40,7 +40,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $course_package_id
  * @property int|null $academic_program_id
  * @property string $status
- * @property \Illuminate\Support\Carbon|null $start_study_on The day they start studying: before it the enrollment is Not started, from it Studying (EnrollmentService::startDue()).
+ * @property Carbon|null $start_study_on The day they start studying: before it the enrollment is Not started, from it Studying (EnrollmentService::startDue()).
  * @property string|null $enrollments_code
  * @property string|null $note
  */
@@ -289,6 +289,24 @@ class Enrollment extends Model
     public function transferHistories(): HasMany
     {
         return $this->hasMany(EnrollmentTransferHistory::class);
+    }
+
+    /** Invoices > Monthly students: the courses studied on this (monthly) enrollment, with dates. */
+    public function courseAssignments(): HasMany
+    {
+        return $this->hasMany(EnrollmentCourseAssignment::class);
+    }
+
+    /** The assigned course studied on $date (today when null), if any. */
+    public function courseAssignmentOn(?string $date = null): ?EnrollmentCourseAssignment
+    {
+        $date ??= now()->toDateString();
+
+        return $this->courseAssignments()
+            ->whereDate('start_date', '<=', $date)
+            ->where(fn (Builder $q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $date))
+            ->latest('start_date')
+            ->first();
     }
 
     /** The InvoiceItem(s) billed for this enrollment — see InvoiceItem::reference(). */

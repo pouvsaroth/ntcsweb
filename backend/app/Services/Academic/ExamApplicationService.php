@@ -72,8 +72,12 @@ final class ExamApplicationService
         }
 
         $application = DB::transaction(function () use ($student, $enrollmentId, $studentFields, $photo, $tenant, $paymentMethod) {
+            // The teacher's draft: one enrollment can hold one exam per book
+            // (see createForAdmin()), so pick the draft, not just any row.
             $existing = ExamApplication::query()
                 ->where('enrollment_id', $enrollmentId)
+                ->orderByRaw('case when status = ? then 0 else 1 end', [ExamApplication::STATUS_DRAFT])
+                ->latest('id')
                 ->lockForUpdate()
                 ->first();
 
@@ -324,9 +328,25 @@ final class ExamApplicationService
 
         $data['classroom_id'] ??= $enrollment->schoolClass?->classroom_id;
         $data['table_id'] ??= $enrollment->table_id;
-        $data['book_id'] ??= $enrollment->coursePackage?->books->first()?->id;
+        $data['book_id'] ??= $this->defaultBookId($enrollment);
 
         return DB::transaction(function () use ($data, $enrollment, $actor) {
+            // One exam per book of an enrollment (a monthly student can study
+            // Word, then Excel on one enrollment — Invoices > Monthly
+            // students). An older application with no book still blocks, as
+            // the one-per-enrollment rule did. Locked so the roster's bulk
+            // "Send to Exam" can't double-create.
+            Enrollment::query()->whereKey($enrollment->id)->lockForUpdate()->first();
+            $taken = ExamApplication::query()
+                ->where('enrollment_id', $enrollment->id)
+                ->when($data['book_id'] !== null, fn ($q) => $q->where(fn ($q) => $q->whereNull('book_id')->orWhere('book_id', $data['book_id'])))
+                ->exists();
+            if ($taken) {
+                throw ValidationException::withMessages([
+                    'enrollment_id' => __('This enrollment already has an exam application for this book.'),
+                ]);
+            }
+
             $application = ExamApplication::query()->create([
                 ...$data,
                 'student_id' => $enrollment->student_id,
@@ -338,6 +358,25 @@ final class ExamApplicationService
 
             return $application->fresh();
         });
+    }
+
+    /**
+     * The book an exam is for when nobody picked one: the first book of the
+     * course the student studies today (Invoices > Monthly students), else
+     * the first book of their own course package that has no exam yet, else
+     * that package's first book (then refused as a duplicate if taken).
+     */
+    private function defaultBookId(Enrollment $enrollment): ?int
+    {
+        $assigned = $enrollment->courseAssignmentOn()?->coursePackage?->books()->first();
+        if ($assigned !== null) {
+            return $assigned->id;
+        }
+
+        $books = $enrollment->coursePackage?->books ?? collect();
+        $examined = ExamApplication::query()->where('enrollment_id', $enrollment->id)->pluck('book_id')->filter()->map(fn ($id) => (int) $id)->all();
+
+        return ($books->first(fn ($book) => ! in_array((int) $book->id, $examined, true)) ?? $books->first())?->id;
     }
 
     /**
