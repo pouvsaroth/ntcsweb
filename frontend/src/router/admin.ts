@@ -1272,6 +1272,7 @@ const adminRoutes: RouteRecordRaw[] = [
       { path: 'summary', name: 'admin.fund-reports.summary', component: () => import('@/pages/admin/fund/FundReports.vue'), meta: { titleKey: 'admin.fundReports.title' } },
       { path: 'money-in-out', name: 'admin.fund-reports.money-in-out', component: () => import('@/pages/admin/fund/FundEntries.vue'), meta: { titleKey: 'adminNav.items.fundEntries' } },
       { path: 'providers-by-month', name: 'admin.fund-reports.providers-by-month', component: () => import('@/pages/admin/fund/FundProvidersByMonth.vue'), meta: { titleKey: 'admin.fundByMonth.title' } },
+      { path: 'unpaid-duty', name: 'admin.fund-reports.unpaid-duty', component: () => import('@/pages/admin/fund/FundUnpaidDuty.vue'), meta: { titleKey: 'admin.fundUnpaidDuty.title' } },
     ],
   },
   // Old links (these were menu items of their own before 2026-11-26).

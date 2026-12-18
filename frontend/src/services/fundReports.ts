@@ -127,3 +127,56 @@ export const fundProvidersByMonthService = {
       `fund-providers-by-month-${new Date().toISOString().slice(0, 10)}.xlsx`,
     ),
 }
+
+// Fund > Reports > Unpaid duty: one row per duty provider per month they
+// did not fully give to the duty's fund, up to this month.
+
+export interface FundUnpaidDutyRow {
+  /** 'YYYY-MM' */
+  month: string
+  duty_id: number
+  provider_id: number
+  code: string | null
+  name: string
+  phone: string | null
+  fund_id: number
+  fund_name: string
+  currency: Currency
+  due: number
+  given: number
+  owes: number
+  status: 'unpaid' | 'partly_paid'
+}
+
+export interface FundUnpaidDutyTotal {
+  currency: Currency
+  owes: number
+  /** Unpaid months. */
+  rows: number
+  providers: number
+}
+
+export interface FundUnpaidDuty {
+  from_month: string
+  to_month: string
+  rows: FundUnpaidDutyRow[]
+  /** One per currency, USD first. */
+  totals: FundUnpaidDutyTotal[]
+}
+
+/** from_month defaults to the first duty's month; to_month to this month. */
+export interface FundUnpaidDutyFilters {
+  from_month?: string
+  to_month?: string
+  fund_id?: string
+  fund_provider_id?: string
+}
+
+export const fundUnpaidDutyService = {
+  get: (filters: FundUnpaidDutyFilters) => apiGet<FundUnpaidDuty>('/fund-reports/unpaid-duty', { params: byMonthParams(filters) }),
+  excel: (filters: FundUnpaidDutyFilters) =>
+    apiDownload(
+      `/fund-reports/unpaid-duty/excel?${new URLSearchParams(byMonthParams(filters)).toString()}`,
+      `fund-unpaid-duty-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    ),
+}

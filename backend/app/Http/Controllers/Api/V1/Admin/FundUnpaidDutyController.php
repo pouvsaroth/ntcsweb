@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Responses\ApiResponse;
+use App\Models\Fund;
+use App\Services\Fund\FundUnpaidDutyReport;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/** Fund > Reports > Unpaid duty: duty providers' months not fully given (FundUnpaidDutyReport). */
+final class FundUnpaidDutyController extends Controller
+{
+    public function index(Request $request, FundUnpaidDutyReport $report): JsonResponse
+    {
+        return ApiResponse::success($report->build($this->filters($request)));
+    }
+
+    public function excel(Request $request, FundUnpaidDutyReport $report): Response
+    {
+        $bytes = $report->excel($report->build($this->filters($request)));
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="fund-unpaid-duty-'.now()->format('Y-m-d').'.xlsx"',
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function filters(Request $request): array
+    {
+        $this->authorize('viewAny', Fund::class);
+
+        return $request->validate([
+            'from_month' => ['nullable', 'date_format:Y-m'],
+            'to_month' => ['nullable', 'date_format:Y-m'],
+            'fund_id' => ['nullable', 'integer'],
+            'fund_provider_id' => ['nullable', 'integer'],
+        ]);
+    }
+}
