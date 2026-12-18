@@ -189,6 +189,7 @@ use App\Http\Controllers\Api\V1\Admin\ClassroomObservationController;
 use App\Http\Controllers\Api\V1\Admin\CoachingController;
 use App\Http\Controllers\Api\V1\Admin\DevelopmentPlanController;
 use App\Http\Controllers\Api\V1\Admin\LeavingDebtController;
+use App\Http\Controllers\Api\V1\Admin\MonthlyStudentController;
 use App\Http\Controllers\Api\V1\Admin\TrainingReportController;
 use App\Http\Controllers\Api\V1\Admin\ObservationFormController;
 use App\Http\Controllers\Api\V1\Admin\TrainingRecordController;
@@ -1015,6 +1016,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Invoices > Left but still owes, and one student's unpaid invoices when their status changes.
         Route::get('left-owing', [LeavingDebtController::class, 'index'])->name('left-owing.index');
         Route::get('students/{student}/unpaid-invoices', [LeavingDebtController::class, 'show'])->name('students.unpaid-invoices');
+        // Invoices > Monthly students: students who pay by month and the courses they study, with dates.
+        Route::get('monthly-students', [MonthlyStudentController::class, 'index'])->name('monthly-students.index');
+        Route::post('monthly-students/{enrollment}/courses', [MonthlyStudentController::class, 'store'])->name('monthly-students.courses.store');
+        Route::put('monthly-student-courses/{assignment}', [MonthlyStudentController::class, 'update'])->name('monthly-student-courses.update');
+        Route::delete('monthly-student-courses/{assignment}', [MonthlyStudentController::class, 'destroy'])->name('monthly-student-courses.destroy');
         // The dashboard's "students due for monthly payment" widget.
         Route::get('monthly-payment-alerts', [MonthlyPaymentAlertController::class, 'index'])->name('monthly-payment-alerts.index');
         // The dashboard's "term students studying longer than N days" list.

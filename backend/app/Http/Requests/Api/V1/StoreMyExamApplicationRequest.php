@@ -70,9 +70,13 @@ class StoreMyExamApplicationRequest extends FormRequest
             // must exist and still be a draft. No application means nobody
             // sent them; pending means they already applied; anything else
             // is decided (or Not Exam / make-up).
+            // One enrollment can hold one exam per book (a monthly student's
+            // Word then Excel), so a draft among them is what counts.
             $existingStatus = ExamApplication::query()
                 ->where('enrollment_id', $enrollmentId)
                 ->whereNull('deleted_at')
+                ->orderByRaw('case when status = ? then 0 else 1 end', [ExamApplication::STATUS_DRAFT])
+                ->latest('id')
                 ->value('status');
 
             if ($existingStatus !== ExamApplication::STATUS_DRAFT) {
