@@ -8283,6 +8283,8 @@ const en = {
       loadFailed: 'Could not load the savings account.',
       backToList: 'Back to Savings',
       print: 'Print statement',
+      exportPdf: 'Export PDF',
+      exportPdfFailed: 'Could not export the PDF.',
       statementTitle: 'Savings statement',
       accountLine: 'Account {no} · {currency} · opened {date}',
       asOf: 'As of {date}',

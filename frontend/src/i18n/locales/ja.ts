@@ -8279,6 +8279,8 @@ const ja: MessageSchema = {
       loadFailed: '貯蓄口座を読み込めませんでした。',
       backToList: '貯蓄に戻る',
       print: '明細を印刷',
+      exportPdf: 'PDF出力',
+      exportPdfFailed: 'PDFを出力できませんでした。',
       statementTitle: '貯蓄取引明細',
       accountLine: '口座 {no} · {currency} · {date} 開設',
       asOf: '{date} 現在',

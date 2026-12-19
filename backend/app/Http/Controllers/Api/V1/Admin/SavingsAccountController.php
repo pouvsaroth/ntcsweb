@@ -11,10 +11,12 @@ use App\Http\Responses\ApiResponse;
 use App\Models\SavingsAccount;
 use App\Models\SavingsTransaction;
 use App\Services\Loan\SavingsService;
+use App\Services\Loan\SavingsStatementPdf;
 use App\Support\Query\ApiQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\ValidationException;
@@ -104,6 +106,17 @@ final class SavingsAccountController extends Controller
         $this->authorize('view', $savingsAccount);
 
         return ApiResponse::success($this->full($savingsAccount));
+    }
+
+    /** GET /savings-accounts/{id}/statement/pdf — the statement as the page shows it, as a PDF. */
+    public function statementPdf(Request $request, SavingsAccount $savingsAccount, SavingsStatementPdf $pdf): Response
+    {
+        $this->authorize('view', $savingsAccount);
+
+        return response($pdf->pdf($this->full($savingsAccount)->resolve($request)), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.SavingsStatementPdf::fileName($savingsAccount).'"',
+        ]);
     }
 
     /** Notes, opening date, and open / closed (closing needs a zero balance). */

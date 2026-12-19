@@ -8279,6 +8279,8 @@ const km: MessageSchema = {
       loadFailed: 'មិនអាចផ្ទុកគណនីសន្សំបានទេ។',
       backToList: 'ត្រឡប់ទៅសន្សំ',
       print: 'បោះពុម្ពរបាយការណ៍',
+      exportPdf: 'នាំចេញ PDF',
+      exportPdfFailed: 'មិនអាចនាំចេញ PDF បានទេ។',
       statementTitle: 'របាយការណ៍គណនីសន្សំ',
       accountLine: 'គណនី {no} · {currency} · បើក {date}',
       asOf: 'គិតត្រឹម {date}',

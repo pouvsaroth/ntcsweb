@@ -36,6 +36,20 @@ const actionError = ref<string | null>(null)
 
 const todayText = formatDate(new Date())
 const printPage = () => window.print()
+
+const exportingPdf = ref(false)
+async function exportPdf() {
+  if (!account.value) return
+  exportingPdf.value = true
+  actionError.value = null
+  try {
+    await savingsService.downloadStatementPdf(account.value.id, `savings-statement-${account.value.account_no}.pdf`)
+  } catch (e) {
+    actionError.value = e instanceof ApiRequestError ? e.message : t('admin.savings.exportPdfFailed')
+  } finally {
+    exportingPdf.value = false
+  }
+}
 const entries = computed<SavingsEntry[]>(() => account.value?.statement ?? [])
 const isOpen = computed(() => account.value?.status === 'open')
 
@@ -113,6 +127,7 @@ onMounted(load)
           <BaseButton variant="outline" :disabled="account.balance <= 0" @click="record('withdrawal')">{{ t('admin.savings.withdraw') }}</BaseButton>
         </template>
         <BaseButton variant="outline" @click="printPage">{{ t('admin.savings.print') }}</BaseButton>
+        <BaseButton variant="outline" :loading="exportingPdf" @click="exportPdf">{{ t('admin.savings.exportPdf') }}</BaseButton>
         <div class="ml-auto flex flex-wrap gap-2">
           <BaseButton v-if="canUpdate && isOpen" variant="outline" @click="setStatus('closed')">{{ t('admin.savings.close') }}</BaseButton>
           <BaseButton v-if="canUpdate && !isOpen" variant="outline" @click="setStatus('open')">{{ t('admin.savings.reopen') }}</BaseButton>

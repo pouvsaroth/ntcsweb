@@ -8278,6 +8278,8 @@ const zh: MessageSchema = {
       loadFailed: '无法加载储蓄账户。',
       backToList: '返回储蓄',
       print: '打印对账单',
+      exportPdf: '导出 PDF',
+      exportPdfFailed: '无法导出 PDF。',
       statementTitle: '储蓄对账单',
       accountLine: '账户 {no} · {currency} · 开户于 {date}',
       asOf: '截至 {date}',

@@ -8279,6 +8279,8 @@ const ko: MessageSchema = {
       loadFailed: '저축 계좌를 불러올 수 없습니다.',
       backToList: '저축으로 돌아가기',
       print: '내역서 인쇄',
+      exportPdf: 'PDF 내보내기',
+      exportPdfFailed: 'PDF를 내보낼 수 없습니다.',
       statementTitle: '저축 거래 내역서',
       accountLine: '계좌 {no} · {currency} · {date} 개설',
       asOf: '{date} 기준',

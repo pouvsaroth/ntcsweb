@@ -187,4 +187,45 @@ class SavingsTest extends TestCase
         $this->putJson("/api/v1/savings-accounts/{$account->id}", ['notes' => 'x'])->assertForbidden();
         $this->deleteJson("/api/v1/savings-accounts/{$account->id}")->assertForbidden();
     }
+
+    public function test_the_statement_pdf_shows_what_the_page_shows(): void
+    {
+        $account = $this->open(['remark' => 'ពុកម្តាយដាក់']);
+        $this->entry($account['id'], 'withdrawal', 120.5, null, 'Books')->assertCreated();
+
+        $shown = $this->getJson("/api/v1/savings-accounts/{$account['id']}")->assertOk()->json('data');
+        app()->setLocale('km'); // after the request: it sets the school's own language
+        $html = app(\App\Services\Loan\SavingsStatementPdf::class)->html($shown);
+
+        $this->assertStringContainsString('របាយការណ៍គណនីសន្សំ', $html);
+        $this->assertStringContainsString('Sok Dara', $html);
+        $this->assertStringContainsString($account['account_no'], $html);
+        $this->assertStringContainsString('ពុកម្តាយដាក់', $html);
+        $this->assertStringContainsString('Books', $html);
+        $this->assertStringContainsString('ដកប្រាក់', $html);
+        $this->assertStringContainsString('$379.50', $html);
+    }
+
+    public function test_downloading_the_statement_pdf(): void
+    {
+        if (! file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
+            $this->markTestSkipped('Chromium is not available in this environment — see docker/php/Dockerfile.');
+        }
+        $account = $this->open();
+
+        $response = $this->get("/api/v1/savings-accounts/{$account['id']}/statement/pdf");
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $response->assertDownload('savings-statement-'.$account['account_no'].'.pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+    }
+
+    public function test_the_statement_pdf_needs_savings_view(): void
+    {
+        $account = SavingsAccount::query()->findOrFail($this->open()['id']);
+        $this->actingAsAdminWithPermissions([Permissions::LOAN_CUSTOMERS_VIEW]);
+
+        $this->get("/api/v1/savings-accounts/{$account->id}/statement/pdf", ['Accept' => 'application/json'])->assertForbidden();
+    }
 }

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
+import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
 
@@ -93,4 +93,6 @@ export const savingsService = {
   remove: (id: number) => apiDelete(`/savings-accounts/${id}`),
   record: (id: number, input: SavingsEntryInput) => apiPost<SavingsEntry>(`/savings-accounts/${id}/entries`, input),
   removeEntry: (entryId: number) => apiDelete<SavingsAccount>(`/savings-entries/${entryId}`),
+  /** The statement as a PDF, as the page shows it. */
+  downloadStatementPdf: (id: number, filename: string) => apiDownload(`/savings-accounts/${id}/statement/pdf`, filename),
 }

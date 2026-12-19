@@ -1101,6 +1101,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Loan > Savings: accounts per customer per currency, deposits and withdrawals.
         Route::get('savings-accounts/summary', [SavingsAccountController::class, 'summary'])->name('savings-accounts.summary');
         Route::apiResource('savings-accounts', SavingsAccountController::class);
+        Route::get('savings-accounts/{savings_account}/statement/pdf', [SavingsAccountController::class, 'statementPdf'])->name('savings-accounts.statement.pdf');
         Route::post('savings-accounts/{savings_account}/entries', [SavingsAccountController::class, 'record'])->name('savings-accounts.entries.store');
         Route::delete('savings-entries/{entry}', [SavingsAccountController::class, 'removeEntry'])->name('savings-entries.destroy');
 
