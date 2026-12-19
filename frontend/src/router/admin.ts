@@ -1161,11 +1161,28 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { permission: 'loan-customers.view', titleKey: 'adminNav.items.loanCustomers' },
   },
   {
-    // Fund > Funds: pots of the school's money, and one fund's statement (print).
+    // Fund > Funds: one tab bar (FundsLayout.vue) — Funds (the list of pots of the
+    // school's money) first, then the report tabs (fundReportTabs.ts). Those keep
+    // their /admin/fund-reports/* paths (absolute child paths), so roles' hidden
+    // tabs still match, while the sidebar's Funds stays lit on every tab.
     path: 'funds',
-    name: 'admin.funds',
-    component: () => import('@/pages/admin/fund/Funds.vue'),
+    component: () => import('@/pages/admin/fund/FundsLayout.vue'),
     meta: { permission: 'funds.view', titleKey: 'adminNav.items.funds' },
+    children: [
+      { path: '', name: 'admin.funds', component: () => import('@/pages/admin/fund/Funds.vue'), meta: { titleKey: 'adminNav.items.funds' } },
+      {
+        path: '/admin/fund-reports',
+        name: 'admin.fund-reports',
+        redirect: () => {
+          const auth = useAuthStore()
+          return (auth.orderTabs(fundReportTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? fundReportTabs[0]!).to
+        },
+      },
+      { path: '/admin/fund-reports/summary', name: 'admin.fund-reports.summary', component: () => import('@/pages/admin/fund/FundReports.vue'), meta: { titleKey: 'admin.fundReports.title' } },
+      { path: '/admin/fund-reports/money-in-out', name: 'admin.fund-reports.money-in-out', component: () => import('@/pages/admin/fund/FundEntries.vue'), meta: { titleKey: 'adminNav.items.fundEntries' } },
+      { path: '/admin/fund-reports/providers-by-month', name: 'admin.fund-reports.providers-by-month', component: () => import('@/pages/admin/fund/FundProvidersByMonth.vue'), meta: { titleKey: 'admin.fundByMonth.title' } },
+      { path: '/admin/fund-reports/unpaid-duty', name: 'admin.fund-reports.unpaid-duty', component: () => import('@/pages/admin/fund/FundUnpaidDuty.vue'), meta: { titleKey: 'admin.fundUnpaidDuty.title' } },
+    ],
   },
   {
     // Political Party > Dashboard: candidates and agents as columns by province, district and commune.
@@ -1253,27 +1270,6 @@ const adminRoutes: RouteRecordRaw[] = [
     name: 'admin.fund-providers',
     component: () => import('@/pages/admin/fund/FundProviders.vue'),
     meta: { permission: 'funds.view', titleKey: 'admin.fundProviders.title' },
-  },
-  {
-    // Fund > Reports: tabs as child routes (see FundReportsLayout.vue / fundReportTabs.ts) —
-    // Summary (in / out and balances for a period), Money in & out (every entry), Providers by month.
-    path: 'fund-reports',
-    component: () => import('@/pages/admin/fund/FundReportsLayout.vue'),
-    meta: { permission: 'funds.view', titleKey: 'adminNav.items.fundReports' },
-    children: [
-      {
-        path: '',
-        name: 'admin.fund-reports',
-        redirect: () => {
-          const auth = useAuthStore()
-          return (auth.orderTabs(fundReportTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? fundReportTabs[0]!).to
-        },
-      },
-      { path: 'summary', name: 'admin.fund-reports.summary', component: () => import('@/pages/admin/fund/FundReports.vue'), meta: { titleKey: 'admin.fundReports.title' } },
-      { path: 'money-in-out', name: 'admin.fund-reports.money-in-out', component: () => import('@/pages/admin/fund/FundEntries.vue'), meta: { titleKey: 'adminNav.items.fundEntries' } },
-      { path: 'providers-by-month', name: 'admin.fund-reports.providers-by-month', component: () => import('@/pages/admin/fund/FundProvidersByMonth.vue'), meta: { titleKey: 'admin.fundByMonth.title' } },
-      { path: 'unpaid-duty', name: 'admin.fund-reports.unpaid-duty', component: () => import('@/pages/admin/fund/FundUnpaidDuty.vue'), meta: { titleKey: 'admin.fundUnpaidDuty.title' } },
-    ],
   },
   // Old links (these were menu items of their own before 2026-11-26).
   { path: 'fund-entries', redirect: '/admin/fund-reports/money-in-out' },

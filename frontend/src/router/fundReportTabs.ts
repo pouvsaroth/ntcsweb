@@ -1,7 +1,8 @@
 /**
- * The tabs of Fund > Reports, in display order — shared by the tab bar
- * (FundReportsLayout.vue), the `/admin/fund-reports` redirect to the first
- * tab this account can open, and Settings > Roles (a Show box per tab).
+ * The report tabs of Fund > Funds, in display order, after the Funds list tab —
+ * shared by the tab bar (FundsLayout.vue), the `/admin/fund-reports` redirect
+ * to the first tab this account can open, and Settings > Roles (a Show box per
+ * tab; the paths are the hide-tab.fund-reports.* marks, so they never change).
  */
 export interface FundReportTab {
   to: string

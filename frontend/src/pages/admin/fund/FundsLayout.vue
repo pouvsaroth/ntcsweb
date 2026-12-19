@@ -6,13 +6,17 @@ import { fundReportTabs } from '@/router/fundReportTabs'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * Fund > Reports — one sidebar link; Summary, Money in & out and Providers
- * by month are tabs rendered into the <RouterView> below as child routes
- * (see router/admin.ts). The tab bar is left out of prints.
+ * Fund > Funds — one sidebar link, one tab bar: Funds (the list) first, then
+ * Summary, Money in & out, Providers by month and Unpaid duty. Each tab is a
+ * child route rendered into the <RouterView> below (see router/admin.ts);
+ * the report tabs keep their /admin/fund-reports/* paths, so a role's hidden
+ * tabs (Settings > Roles) still apply. The tab bar is left out of prints.
  */
 const auth = useAuthStore()
 
-const tabs = computed(() => fundReportTabs.filter((tab) => auth.can(tab.permission)))
+const fundsTab = { to: '/admin/funds', labelKey: 'adminNav.items.funds' }
+// Funds first, then the report tabs in their own order (only they can be hidden per role).
+const tabs = computed(() => [fundsTab, ...auth.orderTabs(fundReportTabs.filter((tab) => auth.can(tab.permission)))])
 </script>
 
 <template>
