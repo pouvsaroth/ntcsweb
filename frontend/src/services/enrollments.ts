@@ -23,6 +23,14 @@ export const enrollmentStatusesManageable: EnrollmentStatus[] = [
 /** Mirrors Enrollment::STATUSES_REQUIRING_REASON on the backend. */
 export const enrollmentStatusesRequiringReason: EnrollmentStatus[] = ['abandoned', 'stopped', 'suspended']
 
+/** Result of enrollmentsService.bulkChangeStatus(). */
+export interface BulkStatusResult {
+  saved: number
+  skipped: number
+  /** Back to Studying, but someone else now sits at their table — it was cleared. */
+  tables_cleared: number
+}
+
 export interface EnrollmentStatusHistoryEntry {
   id: number
   from_status: EnrollmentStatus
@@ -152,6 +160,9 @@ export const enrollmentsService = {
   /** One staff for all the given students from `from_date` (an open earlier period ends the day before). */
   assignResponsibleStaff: (input: { enrollment_ids: number[]; staff_id: number; from_date: string; to_date: string | null }) =>
     apiPost<{ saved: number }>('/enrollment-responsible-staff', input),
+  /** Class > Students > Change status: one status for all the given students (already in it, or dropped = skipped). */
+  bulkChangeStatus: (input: { enrollment_ids: number[]; status: EnrollmentStatus; reason?: string | null; effective_date?: string | null; start_study_on?: string | null }) =>
+    apiPost<BulkStatusResult>('/enrollment-status', input),
   remove: (id: number) => apiDelete(`/enrollments/${id}`),
 
   enrollInPackage: (input: EnrollmentPackageInput) => apiPost<Enrollment>('/enrollments/package', input),

@@ -340,6 +340,61 @@ final class EnrollmentController extends Controller
         return ApiResponse::success(new EnrollmentResource($enrollment->load(self::WITH)));
     }
 
+    /**
+     * Class > Students > Change status: one status for every checked student,
+     * through the same EnrollmentService::changeStatus() as the row action (so
+     * each one gets its own history entry, student-limit check and table
+     * release). All or nothing: one failure saves none. Rows already in that
+     * status, or closed by a cancellation/transfer, are skipped, not errors.
+     * Leaving invoices are not offered here — they are chosen per student.
+     */
+    public function bulkChangeStatus(Request $request): JsonResponse
+    {
+        $requiresReason = in_array($request->input('status'), Enrollment::STATUSES_REQUIRING_REASON, true);
+        $data = $request->validate([
+            'enrollment_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'enrollment_ids.*' => ['required', 'integer', 'distinct'],
+            'status' => ['required', Rule::in(Enrollment::STATUSES_MANAGEABLE)],
+            'reason' => [$requiresReason ? 'required' : 'nullable', 'string', 'max:2000'],
+            'effective_date' => [$requiresReason ? 'required' : 'nullable', 'date'],
+            'start_study_on' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $enrollments = Enrollment::query()->whereKey($data['enrollment_ids'])->get();
+        if ($enrollments->count() !== count($data['enrollment_ids'])) {
+            throw ValidationException::withMessages(['enrollment_ids' => __('validation.exists', ['attribute' => 'enrollment'])]);
+        }
+        foreach ($enrollments as $enrollment) {
+            $this->authorize('changeStatus', $enrollment);
+        }
+
+        $status = $data['status'];
+        $toChange = $enrollments->filter(fn (Enrollment $e) => $e->status !== $status && $e->status !== Enrollment::STATUS_DROPPED);
+        $tablesCleared = 0;
+
+        DB::connection('tenant')->transaction(function () use ($toChange, $status, $data, $request, &$tablesCleared) {
+            foreach ($toChange as $enrollment) {
+                $updated = $this->enrollments->changeStatus(
+                    $enrollment,
+                    $status,
+                    $data['reason'] ?? null,
+                    $data['effective_date'] ?? null,
+                    $request->user(),
+                    $data['start_study_on'] ?? null,
+                );
+                if ($enrollment->table_id !== null && $updated->table_id === null) {
+                    $tablesCleared++;
+                }
+            }
+        });
+
+        return ApiResponse::success([
+            'saved' => $toChange->count(),
+            'skipped' => $enrollments->count() - $toChange->count(),
+            'tables_cleared' => $tablesCleared,
+        ]);
+    }
+
     public function statusHistory(Enrollment $enrollment): JsonResponse
     {
         $this->authorize('view', $enrollment);

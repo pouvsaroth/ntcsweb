@@ -421,6 +421,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Class > Students > Responsible Staff: the staff picker, and assigning one to the checked students.
         Route::get('enrollment-responsible-staff/staff', [EnrollmentController::class, 'responsibleStaffOptions'])->name('enrollments.responsible-staff.options');
         Route::post('enrollment-responsible-staff', [EnrollmentController::class, 'assignResponsibleStaff'])->name('enrollments.responsible-staff.assign');
+        // Class > Students > Change status: one status for all the checked students.
+        Route::post('enrollment-status', [EnrollmentController::class, 'bulkChangeStatus'])->name('enrollments.status.bulk');
         // Class > Students > Export Excel: the checked students, in the order shown.
         Route::get('enrollment-export', [EnrollmentController::class, 'export'])->name('enrollments.export');
         Route::apiResource('enrollments', EnrollmentController::class)->except(['store']);

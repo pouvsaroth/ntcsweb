@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
 import AssignStudentsModal from '@/components/admin/AssignStudentsModal.vue'
+import BulkEnrollmentStatusModal from '@/components/admin/BulkEnrollmentStatusModal.vue'
 import ChangeTableModal from '@/components/admin/ChangeTableModal.vue'
 import ClassStudentsImageModal from '@/components/admin/ClassStudentsImageModal.vue'
 import ClassNotesModal from '@/components/admin/ClassNotesModal.vue'
@@ -18,7 +19,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import { classesService, type SchoolClass } from '@/services/classes'
-import { enrollmentsService, type Enrollment, type EnrollmentStatus } from '@/services/enrollments'
+import { enrollmentsService, type BulkStatusResult, type Enrollment, type EnrollmentStatus } from '@/services/enrollments'
 import { type LookupOption, lookupsService } from '@/services/lookups'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
@@ -321,6 +322,33 @@ async function onResponsibleStaffSaved(count: number) {
   }
 }
 
+// --- Change status -------------------------------------------------------
+// One status for all the checked students (same rules as the row action).
+
+const bulkStatusOpen = ref(false)
+const bulkStatusMessage = ref<string | null>(null)
+const bulkStatusWarning = ref<string | null>(null)
+
+function openBulkStatus() {
+  if (selectedIds.value.length === 0) return
+  bulkStatusMessage.value = null
+  bulkStatusWarning.value = null
+  bulkStatusOpen.value = true
+}
+
+async function onBulkStatusSaved(result: BulkStatusResult) {
+  selectedIds.value = []
+  const parts = [t('admin.classStudents.changeStatusSaved', { count: result.saved })]
+  if (result.skipped > 0) parts.push(t('admin.classStudents.changeStatusSkipped', { count: result.skipped }))
+  bulkStatusMessage.value = parts.join(' ')
+  bulkStatusWarning.value = result.tables_cleared > 0 ? t('admin.classStudents.changeStatusTablesCleared', { count: result.tables_cleared }) : null
+  try {
+    await loadRoster()
+  } catch (error) {
+    loadError.value = error instanceof ApiRequestError ? error.message : t('admin.classStudents.loadFailed')
+  }
+}
+
 // --- Export Excel --------------------------------------------------------
 // Only the checked students, numbered in the order the roster shows them.
 
@@ -457,6 +485,9 @@ onMounted(() => {
           <BaseButton v-if="canResponsibleStaff" variant="outline" :disabled="selectedIds.length === 0" @click="openResponsibleStaff">
             {{ t('admin.classStudents.responsibleStaff') }}<template v-if="selectedIds.length > 0"> ({{ selectedIds.length }})</template>
           </BaseButton>
+          <BaseButton v-if="canChangeStatus" variant="outline" :disabled="selectedIds.length === 0" @click="openBulkStatus">
+            {{ t('admin.classStudents.changeStatus') }}<template v-if="selectedIds.length > 0"> ({{ selectedIds.length }})</template>
+          </BaseButton>
           <BaseButton variant="outline" :disabled="selectedIds.length === 0" :loading="exporting" :title="t('admin.classStudents.exportExcelHint')" @click="exportExcel">
             {{ t('admin.classStudents.exportExcel') }}<template v-if="selectedIds.length > 0"> ({{ selectedIds.length }})</template>
           </BaseButton>
@@ -484,6 +515,8 @@ onMounted(() => {
       <BaseAlert v-if="sendToExamMessage" variant="success" class="mb-4">{{ sendToExamMessage }}</BaseAlert>
       <BaseAlert v-if="notesMessage" variant="success" class="mb-4">{{ notesMessage }}</BaseAlert>
       <BaseAlert v-if="responsibleStaffMessage" variant="success" class="mb-4">{{ responsibleStaffMessage }}</BaseAlert>
+      <BaseAlert v-if="bulkStatusMessage" variant="success" class="mb-4">{{ bulkStatusMessage }}</BaseAlert>
+      <BaseAlert v-if="bulkStatusWarning" variant="warning" class="mb-4">{{ bulkStatusWarning }}</BaseAlert>
       <BaseAlert v-if="exportError" variant="danger" class="mb-4">{{ exportError }}</BaseAlert>
 
       <!-- Phone: one card per student. -->
@@ -630,6 +663,7 @@ onMounted(() => {
 
     <ResponsibleStaffModal v-model="responsibleStaffOpen" :enrollment-ids="selectedIds" @saved="onResponsibleStaffSaved" />
     <EnrollmentTransferModal v-model="classModalOpen" :enrollment="activeEnrollment" @saved="load" />
+    <BulkEnrollmentStatusModal v-model="bulkStatusOpen" :enrollment-ids="selectedIds" @saved="onBulkStatusSaved" />
     <EnrollmentStatusModal v-model="statusModalOpen" :enrollment="activeEnrollment" @saved="load" />
     <ChangeTableModal v-model="tableModalOpen" :enrollment="activeEnrollment" @saved="load" />
     <SendToExamModal v-model="sendToExamModalOpen" :enrollment-ids="selectedIds" @saved="onSentToExam" />
