@@ -7723,6 +7723,8 @@ const zh: MessageSchema = {
       deleteFailed: '无法删除。',
     },
     fundUnpaidDuty: {
+      type: '基金类型',
+      allTypes: '全部类型',
       title: '未缴定额',
       subtitle: '按月列出未足额缴纳每月定额的定额提供者，截至本月。只统计缴入该定额所属基金的款项，按“所属月份”计算。',
       fromMonth: '开始月份',

@@ -7728,6 +7728,8 @@ const en = {
       deleteFailed: 'Could not delete.',
     },
     fundUnpaidDuty: {
+      type: 'Fund type',
+      allTypes: 'All types',
       title: 'Unpaid duty',
       subtitle: 'Duty providers who did not give their full monthly amount, month by month, up to this month. Only money in to the duty\'s own fund counts, under its For month.',
       fromMonth: 'From month',

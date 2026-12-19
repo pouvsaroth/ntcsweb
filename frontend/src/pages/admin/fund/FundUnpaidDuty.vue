@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseAlert from '@/components/ui/BaseAlert.vue'
@@ -12,6 +12,7 @@ import SearchableSelect from '@/components/ui/SearchableSelect.vue'
 import { fundProvidersService } from '@/services/fundProviders'
 import { fundUnpaidDutyService, type FundUnpaidDuty, type FundUnpaidDutyRow } from '@/services/fundReports'
 import { fundsService, type Fund } from '@/services/funds'
+import { lookupsService, type LookupOption } from '@/services/lookups'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 import { formatMoney } from '@/utils/currency'
@@ -22,18 +23,21 @@ import { formatMonth } from '@/utils/date'
  * not fully give to the duty's fund (Fund > Providers > duty), up to this
  * month. Each money in counts under its For month.
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 
 // Empty From month: from the first duty's month.
 const fromMonth = ref('')
 const toMonth = ref('')
+const fundType = ref('')
 const fundId = ref('')
 const providerId = ref('')
 
 const funds = ref<Fund[]>([])
+const types = ref<LookupOption[]>([])
+const typeOptions = computed(() => [{ value: '', label: t('admin.fundUnpaidDuty.allTypes') }, ...types.value.map((type) => ({ value: type.code, label: type.name }))])
 const providerOptions = ref<{ value: string; label: string; hint?: string }[]>([])
-const fundOptions = computed(() => [{ value: '', label: t('admin.fundUnpaidDuty.allFunds') }, ...funds.value.map((f) => ({ value: String(f.id), label: `${f.name} (${f.currency})` }))])
+const fundOptions = computed(() => [{ value: '', label: t('admin.fundUnpaidDuty.allFunds') }, ...funds.value.filter((f) => !fundType.value || f.fund_type === fundType.value).map((f) => ({ value: String(f.id), label: `${f.name} (${f.currency})` }))])
 
 const report = ref<FundUnpaidDuty | null>(null)
 const loading = ref(false)
@@ -43,11 +47,18 @@ const error = ref<string | null>(null)
 const filters = () => ({
   from_month: fromMonth.value || undefined,
   to_month: toMonth.value || undefined,
+  fund_type: fundType.value || undefined,
   fund_id: fundId.value || undefined,
   fund_provider_id: providerId.value || undefined,
 })
 
+// A fund of another type can't be picked with this type.
+watch(fundType, () => {
+  if (fundId.value && !fundOptions.value.some((o) => o.value === fundId.value)) fundId.value = ''
+})
+
 async function loadOptions() {
+  types.value = await lookupsService.values('FUND_TYPE', locale.value).catch(() => [])
   const [fundList, providers] = await Promise.all([
     fundsService.list({ page: 1, per_page: 100 }).then((r) => r.data).catch(() => [] as Fund[]),
     fundProvidersService.listAll().catch(() => []),
@@ -104,6 +115,7 @@ onMounted(() => {
     <div class="mb-6 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap print:hidden">
       <BaseInput v-model="fromMonth" type="month" class="sm:w-44" :label="t('admin.fundUnpaidDuty.fromMonth')" />
       <BaseInput v-model="toMonth" type="month" class="sm:w-44" :label="t('admin.fundUnpaidDuty.toMonth')" />
+      <BaseSelect v-model="fundType" class="col-span-2 sm:w-48" :label="t('admin.fundUnpaidDuty.type')" :options="typeOptions" />
       <BaseSelect v-model="fundId" class="col-span-2 sm:w-56" :label="t('admin.fundUnpaidDuty.fund')" :options="fundOptions" />
       <div class="col-span-2 sm:w-72">
         <SearchableSelect v-model="providerId" :options="providerOptions" :label="t('admin.fundUnpaidDuty.provider')" :placeholder="t('admin.fundUnpaidDuty.allProviders')" />

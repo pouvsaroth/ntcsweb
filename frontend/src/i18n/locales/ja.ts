@@ -7724,6 +7724,8 @@ const ja: MessageSchema = {
       deleteFailed: '削除できませんでした。',
     },
     fundUnpaidDuty: {
+      type: '基金の種類',
+      allTypes: 'すべての種類',
       title: '未納の定額拠出',
       subtitle: '毎月の定額を全額拠出していない提供者を、今月まで月ごとに表示します。拠出先の基金への入金のみを「対象月」で集計します。',
       fromMonth: '開始月',
