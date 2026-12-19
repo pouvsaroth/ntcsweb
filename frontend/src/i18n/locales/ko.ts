@@ -8166,7 +8166,7 @@ const ko: MessageSchema = {
       newType: '+ 새 기금 유형', newTypeTitle: '새 기금 유형', typeNameEn: '이름 (영어)', typeNameKm: '이름 (크메르어)', typeNameKmHint: '비워 두면 영어 이름을 사용합니다.', typeSaveFailed: '기금 유형을 추가할 수 없습니다.',
       providedBy: '제공자', staffTag: '직원', selectProvider: '제공자 선택', newProvider: '+ 새 제공자',
       forMonth: '해당 월', filterMonth: '월', allMonths: '모든 월', select: '선택', selectAllIn: '입금 모두 선택', copyPicked: '복사 ({n})', copyTip: '입금 행을 선택한 후 복사를 눌러 다른 달로 다시 등록하세요.', copyTitle: '입금 복사 — {name}', copyHint: '위의 지급일과 해당 월이 모든 행에 적용됩니다. 금액, 날짜, 월을 바꾸거나 행을 삭제한 후 저장하세요.', payDate: '지급일', copyEmpty: '저장할 행이 없습니다.', copyTotal: '{n}건 합계', copySave: '{n}건 저장',
-      loadDuty: '정기 기부자 불러오기', addRow: '+ 행 추가', dutyLoaded: '{month}에 아직 미납인 정기 기부자 {n}명을 추가했습니다.', dutyNone: '{month}에 미납인 정기 기부자가 없습니다.', dutyLoadFailed: '정기 기부자를 불러올 수 없습니다.', dutyOwes: '정액 {due} · 미납 {owes}', emptyAmountSkipped: '금액이 없는 행은 0으로 저장됩니다. 나중에 수정해서 금액을 입력하세요.', moneyInSave: '입금 ({n})',
+      loadDuty: '정기 기부자 불러오기', addRow: '+ 행 추가', dutyLoaded: '{month}: 정기 기부자 {n}명 납부 예정, {paid}명 납부 완료.', dutyNone: '{month}에 정기 기부자가 없습니다.', dutyLoadFailed: '정기 기부자를 불러올 수 없습니다.', dutyOwes: '정액 {due} · 미납 {owes}', dutyPaid: '납부 완료', dutyPaidLine: '정액 {due} · 납부 {given}', dutyPartLine: '정액 {due} · 납부 {given} · 미납 {owes}', dutyWaiting: '이번 달에 금액 0인 입금이 이미 저장되어 있습니다.', emptyAmountSkipped: '금액이 없는 행은 0으로 저장됩니다. 나중에 수정해서 금액을 입력하세요.', moneyInSave: '입금 ({n})',
       title: '기금',
       subtitle: '건축 기금, 장학 기금처럼 따로 관리하는 학교 자금입니다. 입금과 출금은 회계에 기록됩니다.',
       heldIn: '{currency} 보유',

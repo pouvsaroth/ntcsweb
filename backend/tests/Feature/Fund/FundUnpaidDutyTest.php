@@ -118,4 +118,28 @@ class FundUnpaidDutyTest extends TestCase
         $this->assertSame([$next, $next], [$data['from_month'], $data['to_month']]);
         $this->assertSame([[$next, 'Sok', 10.0]], array_map(fn ($r) => [$r['month'], $r['name'], (float) $r['owes']], $data['rows']));
     }
+
+    public function test_money_in_lists_paid_duty_providers_and_a_zero_still_to_fill_in(): void
+    {
+        $welfare = $this->fund('Welfare');
+        $m0 = now()->format('Y-m');
+        $paid = FundProvider::factory()->create(['name' => 'A paid']);
+        $part = FundProvider::factory()->create(['name' => 'B part']);
+        $zero = FundProvider::factory()->create(['name' => 'C zero']);
+        foreach ([$paid, $part, $zero] as $p) {
+            FundProviderDuty::query()->create(['fund_provider_id' => $p->id, 'fund_id' => $welfare['id'], 'amount' => 10, 'from_month' => "{$m0}-01"]);
+        }
+        $this->moneyIn($welfare['id'], $paid->id, 10, $m0);
+        $this->moneyIn($welfare['id'], $part->id, 4, $m0);
+        $this->moneyIn($welfare['id'], $zero->id, 0, $m0);
+
+        $url = "/api/v1/fund-reports/unpaid-duty?fund_id={$welfare['id']}&from_month={$m0}&to_month={$m0}";
+        $rows = fn (string $q) => array_map(fn ($r) => [$r['name'], $r['status'], (float) $r['owes'], $r['waiting']], $this->getJson($url.$q)->assertOk()->json('data.rows'));
+
+        // The report leaves the paid one out; Money in asks for it too.
+        $this->assertSame([['B part', 'partly_paid', 6.0, false], ['C zero', 'unpaid', 10.0, true]], $rows(''));
+        $this->assertSame([['A paid', 'paid', 0.0, false], ['B part', 'partly_paid', 6.0, false], ['C zero', 'unpaid', 10.0, true]], $rows('&include_paid=1'));
+        // Nothing is owed by the paid one, so totals are the same either way.
+        $this->assertEquals(16, $this->getJson($url.'&include_paid=1')->json('data.totals.0.owes'));
+    }
 }

@@ -145,7 +145,10 @@ export interface FundUnpaidDutyRow {
   due: number
   given: number
   owes: number
-  status: 'unpaid' | 'partly_paid'
+  /** 'paid' only with include_paid (Money in): given equals the duty. */
+  status: 'unpaid' | 'partly_paid' | 'paid'
+  /** A money in of 0 is saved for this month, its amount still to fill in. */
+  waiting?: boolean
 }
 
 export interface FundUnpaidDutyTotal {
@@ -174,6 +177,8 @@ export interface FundUnpaidDutyFilters {
   fund_provider_id?: string
   /** '1': a month still to come can be listed (Money in). */
   include_future?: string
+  /** '1': the duty providers who already gave in full too (Money in). */
+  include_paid?: string
 }
 
 export const fundUnpaidDutyService = {

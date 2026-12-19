@@ -29,10 +29,13 @@ final class FundUnpaidDutyReport
 
     public const PARTLY_PAID = 'partly_paid';
 
+    /** Only with include_paid (Money in): given in full, so not owed. */
+    public const PAID = 'paid';
+
     public function __construct(private readonly TenantContext $context) {}
 
     /**
-     * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null, include_future?: bool|string|null}  $filters
+     * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null, include_future?: bool|string|null, include_paid?: bool|string|null}  $filters
      *                                                                                                                                                                    from_month defaults to the first duty's month; to_month to this month (never later). fund_type: a FUND_TYPE code.
      * @return array{from_month: string, to_month: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
      */
@@ -70,6 +73,8 @@ final class FundUnpaidDutyReport
         }
 
         $given = $this->given($duties->pluck('fund_provider_id')->unique()->all(), $from, $to);
+        // Money in lists every duty provider, the paid ones too (shown, not editable).
+        $includePaid = ! empty($filters['include_paid']);
 
         $rows = [];
         foreach ($duties as $duty) {
@@ -81,9 +86,10 @@ final class FundUnpaidDutyReport
                     continue;
                 }
                 $due = (float) $duty->amount;
-                $paid = $given[$duty->fund_provider_id.'|'.$duty->fund_id.'|'.$m] ?? 0.0;
+                $key = $duty->fund_provider_id.'|'.$duty->fund_id.'|'.$m;
+                $paid = $given[$key]['amount'] ?? 0.0;
                 $owes = round($due - $paid, 2);
-                if ($owes <= 0.005) {
+                if ($owes <= 0.005 && ! $includePaid) {
                     continue;
                 }
                 $rows[] = [
@@ -98,8 +104,10 @@ final class FundUnpaidDutyReport
                     'currency' => (string) $duty->fund->currency,
                     'due' => $due,
                     'given' => round($paid, 2),
-                    'owes' => $owes,
-                    'status' => $paid > 0.005 ? self::PARTLY_PAID : self::UNPAID,
+                    'owes' => max($owes, 0.0),
+                    'status' => $owes <= 0.005 ? self::PAID : ($paid > 0.005 ? self::PARTLY_PAID : self::UNPAID),
+                    // A money in of 0 is saved for this month, its amount still to be filled in (edit it).
+                    'waiting' => ($given[$key]['zeros'] ?? 0) > 0,
                 ];
             }
         }
@@ -108,6 +116,9 @@ final class FundUnpaidDutyReport
 
         $totals = [];
         foreach ($rows as $row) {
+            if ($row['status'] === self::PAID) {
+                continue; // listed for Money in only; nothing owed
+            }
             $t = &$totals[$row['currency']];
             $t ??= ['currency' => $row['currency'], 'owes' => 0.0, 'rows' => 0, 'providers' => []];
             $t['owes'] += $row['owes'];
@@ -131,10 +142,11 @@ final class FundUnpaidDutyReport
     }
 
     /**
-     * Money in per provider, fund and month.
+     * Money in per provider, fund and month, and how many of those are a 0
+     * still to be filled in.
      *
      * @param  list<int>  $providerIds
-     * @return array<string, float> 'provider|fund|YYYY-MM' => amount
+     * @return array<string, array{amount: float, zeros: int}> 'provider|fund|YYYY-MM' => given
      */
     private function given(array $providerIds, Carbon $from, Carbon $to): array
     {
@@ -149,8 +161,8 @@ final class FundUnpaidDutyReport
             ->whereRaw("{$month} >= ?", [$from->toDateString()])
             ->whereRaw("{$month} <= ?", [$to->copy()->endOfMonth()->toDateString()])
             ->groupBy('fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM')"))
-            ->get(['fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM') as month"), DB::raw('SUM(amount) as amount')])
-            ->mapWithKeys(fn ($r) => [$r->fund_provider_id.'|'.$r->fund_id.'|'.$r->month => (float) $r->amount])
+            ->get(['fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM') as month"), DB::raw('SUM(amount) as amount'), DB::raw('SUM(CASE WHEN amount = 0 THEN 1 ELSE 0 END) as zeros')])
+            ->mapWithKeys(fn ($r) => [$r->fund_provider_id.'|'.$r->fund_id.'|'.$r->month => ['amount' => (float) $r->amount, 'zeros' => (int) $r->zeros]])
             ->all();
     }
 

@@ -39,8 +39,12 @@ interface Row {
   provided_by: string
   amount: string
   remark: string
-  /** Filled from the duty list: who it is and what they owe. */
-  duty?: { name: string; due: number; owes: number }
+  /**
+   * Filled from the duty list: who it is, the duty, what is given and owed.
+   * `paid`: given equals the duty — shown, not editable, never saved. Any
+   * other amount given (none, part, or a 0 still to fill in) stays editable.
+   */
+  duty?: { name: string; due: number; given: number; owes: number; paid: boolean; waiting: boolean }
 }
 
 function today(): string {
@@ -76,7 +80,7 @@ const addProviderFor = ref<number | null>(null)
 
 const money = (value: number) => formatMoney(value, props.fund?.currency ?? 'USD')
 // Every row with a giver or an amount; an empty amount is saved as 0 (filled in later).
-const toSave = computed(() => rows.value.filter((row) => row.provided_by || Number(row.amount || 0) > 0))
+const toSave = computed(() => rows.value.filter((row) => !row.duty?.paid && (row.provided_by || Number(row.amount || 0) > 0)))
 const total = computed(() => toSave.value.reduce((sum, row) => sum + Number(row.amount || 0), 0))
 const after = computed(() => (props.fund?.balance ?? 0) + total.value)
 const canSave = computed(() => toSave.value.length > 0 && !!all.cash_account_id && !!all.transacted_on && !!all.for_month)
@@ -125,7 +129,12 @@ function removeRow(row: Row) {
   if (rows.value.length === 0) rows.value.push(blankRow())
 }
 
-/** This fund's duty providers who still owe for the For month — added once each, with what they owe. */
+/**
+ * This fund's duty providers for the For month: the ones still owing with
+ * what they owe (editable), the ones who gave the duty amount as Paid
+ * (disabled). Loading again (or another month) replaces the duty rows; rows
+ * added by hand stay.
+ */
 async function loadDuty() {
   if (!props.fund || !all.for_month) return
   loadingDuty.value = true
@@ -137,22 +146,28 @@ async function loadDuty() {
       from_month: all.for_month,
       to_month: all.for_month,
       include_future: '1',
+      include_paid: '1',
     })
-    const listed = new Set(rows.value.map((row) => row.provided_by).filter(Boolean))
+    // Earlier duty rows (maybe another month) go; blank rows give way to the list.
+    const kept = rows.value.filter((row) => !row.duty && (row.provided_by || row.amount || row.remark))
+    const listed = new Set(kept.map((row) => row.provided_by).filter(Boolean))
     const added: Row[] = result.rows
       .filter((r) => r.month === all.for_month && !listed.has(`provider:${r.provider_id}`))
-      .map((r) => ({
-        key: nextKey++,
-        provided_by: `provider:${r.provider_id}`,
-        amount: String(r.owes),
-        remark: '',
-        duty: { name: r.phone ? `${r.name} · ${r.phone}` : r.name, due: r.due, owes: r.owes },
-      }))
-    // Blank rows give way to the list.
-    rows.value = [...rows.value.filter((row) => row.provided_by || row.amount || row.remark), ...added]
+      .map((r) => {
+        const paid = r.status === 'paid'
+        return {
+          key: nextKey++,
+          provided_by: `provider:${r.provider_id}`,
+          amount: String(paid ? r.given : r.owes),
+          remark: '',
+          duty: { name: r.phone ? `${r.name} · ${r.phone}` : r.name, due: r.due, given: r.given, owes: r.owes, paid, waiting: !!r.waiting },
+        }
+      })
+    rows.value = [...kept, ...added]
     if (rows.value.length === 0) rows.value.push(blankRow())
+    const paidCount = added.filter((row) => row.duty?.paid).length
     dutyNotice.value = added.length
-      ? t('admin.funds.dutyLoaded', { n: added.length, month: all.for_month })
+      ? t('admin.funds.dutyLoaded', { n: added.length - paidCount, paid: paidCount, month: all.for_month })
       : t('admin.funds.dutyNone', { month: all.for_month })
   } catch (e) {
     saveError.value = e instanceof ApiRequestError ? e.message : t('admin.funds.dutyLoadFailed')
@@ -160,6 +175,14 @@ async function loadDuty() {
     loadingDuty.value = false
   }
 }
+
+// Another For month: the duty rows loaded belong to the old one, so load them again.
+watch(
+  () => all.for_month,
+  (month, before) => {
+    if (month && before && month !== before && rows.value.some((row) => row.duty)) void loadDuty()
+  },
+)
 
 function openAddProvider(row: Row | null) {
   addProviderFor.value = row?.key ?? null
@@ -253,9 +276,17 @@ async function save() {
           class="grid grid-cols-1 gap-2 rounded-lg border border-neutral-200 p-2 sm:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1.5fr)_4.5rem] sm:items-start sm:border-0 sm:p-0"
         >
           <div class="min-w-0">
-            <div v-if="row.duty" class="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1.5">
-              <p class="truncate text-sm font-medium text-neutral-900">{{ row.duty.name }}</p>
-              <p class="text-xs text-neutral-500">{{ t('admin.funds.dutyOwes', { due: money(row.duty.due), owes: money(row.duty.owes) }) }}</p>
+            <div v-if="row.duty" class="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1.5" :class="row.duty.paid ? 'opacity-60' : ''">
+              <p class="truncate text-sm font-medium text-neutral-900">
+                {{ row.duty.name }}
+                <span v-if="row.duty.paid" class="ml-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">{{ t('admin.funds.dutyPaid') }}</span>
+              </p>
+              <p class="text-xs text-neutral-500">
+                <template v-if="row.duty.paid">{{ t('admin.funds.dutyPaidLine', { due: money(row.duty.due), given: money(row.duty.given) }) }}</template>
+                <template v-else-if="row.duty.given > 0">{{ t('admin.funds.dutyPartLine', { due: money(row.duty.due), given: money(row.duty.given), owes: money(row.duty.owes) }) }}</template>
+                <template v-else>{{ t('admin.funds.dutyOwes', { due: money(row.duty.due), owes: money(row.duty.owes) }) }}</template>
+              </p>
+              <p v-if="row.duty.waiting && !row.duty.paid" class="text-xs text-amber-700">{{ t('admin.funds.dutyWaiting') }}</p>
             </div>
             <SearchableSelect
               v-else
@@ -272,8 +303,9 @@ async function save() {
               type="number"
               min="0"
               step="any"
+              :disabled="row.duty?.paid"
               :placeholder="t('admin.funds.amount')"
-              class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-right text-sm tabular-nums focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
+              class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-right text-sm tabular-nums focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:cursor-not-allowed disabled:opacity-60"
               :aria-label="t('admin.funds.amount')"
             />
             <p v-if="rowError(row, 'amount')" class="mt-1 text-xs text-danger-600">{{ rowError(row, 'amount') }}</p>
@@ -282,8 +314,9 @@ async function save() {
             <input
               v-model="row.remark"
               type="text"
+              :disabled="row.duty?.paid"
               :placeholder="t('admin.funds.remark')"
-              class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
+              class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:cursor-not-allowed disabled:opacity-60"
               :aria-label="t('admin.funds.remark')"
             />
             <p v-if="rowError(row, 'remark')" class="mt-1 text-xs text-danger-600">{{ rowError(row, 'remark') }}</p>

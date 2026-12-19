@@ -43,6 +43,8 @@ final class FundUnpaidDutyController extends Controller
             'fund_provider_id' => ['nullable', 'integer'],
             // Money in: a month still to come can be listed too.
             'include_future' => ['nullable', 'boolean'],
+            // Money in: the duty providers who already gave in full too (status "paid").
+            'include_paid' => ['nullable', 'boolean'],
         ]);
     }
 }

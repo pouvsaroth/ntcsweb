@@ -19,4 +19,5 @@ return [
     'status' => 'Status',
     'status_unpaid' => 'Unpaid',
     'status_partly_paid' => 'Partly paid',
+    'status_paid' => 'Paid',
 ];

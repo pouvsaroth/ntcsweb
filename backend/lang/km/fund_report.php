@@ -19,4 +19,5 @@ return [
     'status' => 'ស្ថានភាព',
     'status_unpaid' => 'មិនទាន់បង់',
     'status_partly_paid' => 'បង់មិនគ្រប់',
+    'status_paid' => 'បានបង់',
 ];
