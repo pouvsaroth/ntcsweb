@@ -21,9 +21,10 @@ import { thisMonth } from '@/utils/date'
  * Fund > Money in, as a list: the date, For month and account once for all,
  * then one row per giver (staff or provider), amount and remark. "Load duty
  * providers" adds this fund's duty providers who still owe for that month,
- * with what they owe; "+ Add row" adds anyone else. Every row with a giver
- * is saved — an empty amount as 0, filled in later by editing the row (a 0
- * is not posted to the ledger until then). Fully blank rows are left out.
+ * with what they owe; "+ Add row" adds anyone else. The Paid box in front
+ * of each row says what is saved: ticked = its amount, not ticked = 0, filled
+ * in later by editing the row (a 0 is not posted to the ledger until then).
+ * Duty rows start not ticked, rows added by hand ticked. Blank rows are left out.
  * Saved together (all or nothing) through the Copy endpoint.
  */
 const props = defineProps<{ modelValue: boolean; fund: Fund | null }>()
@@ -39,6 +40,8 @@ interface Row {
   provided_by: string
   amount: string
   remark: string
+  /** "Paid" box: ticked = saved with its amount; not ticked = saved as 0 (filled in later). */
+  paid: boolean
   /**
    * Filled from the duty list: who it is, the duty, what is given and owed.
    * `paid`: given equals the duty — shown, not editable, never saved. Any
@@ -79,9 +82,20 @@ const addProviderOpen = ref(false)
 const addProviderFor = ref<number | null>(null)
 
 const money = (value: number) => formatMoney(value, props.fund?.currency ?? 'USD')
-// Every row with a giver or an amount; an empty amount is saved as 0 (filled in later).
+// Every row with a giver or an amount (never a duty already paid in full).
 const toSave = computed(() => rows.value.filter((row) => !row.duty?.paid && (row.provided_by || Number(row.amount || 0) > 0)))
-const total = computed(() => toSave.value.reduce((sum, row) => sum + Number(row.amount || 0), 0))
+/** What a row saves: its amount when Paid is ticked, else 0 (filled in later). */
+const savedAmount = (row: Row) => (row.paid ? Number(row.amount || 0) : 0)
+const total = computed(() => toSave.value.reduce((sum, row) => sum + savedAmount(row), 0))
+const paidCount = computed(() => toSave.value.filter((row) => row.paid).length)
+// The header box ticks / unticks every row that can change (not the ones already paid in full).
+const editable = computed(() => rows.value.filter((row) => !row.duty?.paid))
+const allPaid = computed(() => editable.value.length > 0 && editable.value.every((row) => row.paid))
+const somePaid = computed(() => editable.value.some((row) => row.paid) && !allPaid.value)
+function toggleAllPaid() {
+  const value = !allPaid.value
+  for (const row of editable.value) row.paid = value
+}
 const after = computed(() => (props.fund?.balance ?? 0) + total.value)
 const canSave = computed(() => toSave.value.length > 0 && !!all.cash_account_id && !!all.transacted_on && !!all.for_month)
 
@@ -93,7 +107,8 @@ function rowError(row: Row, field: string): string | undefined {
 }
 
 function blankRow(): Row {
-  return { key: nextKey++, provided_by: '', amount: '', remark: '' }
+  // Added by hand: someone who gave, so Paid starts ticked.
+  return { key: nextKey++, provided_by: '', amount: '', remark: '', paid: true }
 }
 
 watch(
@@ -160,6 +175,8 @@ async function loadDuty() {
           provided_by: `provider:${r.provider_id}`,
           amount: String(paid ? r.given : r.owes),
           remark: '',
+          // Duty rows start not ticked: tick the ones who paid. A duty paid in full shows ticked (disabled).
+          paid,
           duty: { name: r.phone ? `${r.name} · ${r.phone}` : r.name, due: r.due, given: r.given, owes: r.owes, paid, waiting: !!r.waiting },
         }
       })
@@ -208,7 +225,7 @@ async function save() {
     await fundsService.copyEntries(
       props.fund.id,
       sending.map((row) => ({
-        amount: Number(row.amount || 0),
+        amount: savedAmount(row),
         transacted_on: all.transacted_on,
         for_month: all.for_month,
         cash_account_id: Number(all.cash_account_id),
@@ -264,7 +281,19 @@ async function save() {
 
       <!-- One row per giver. A grid, not a scrolling table, so the search dropdown is never cut off. -->
       <div class="space-y-2">
-        <div class="hidden grid-cols-[minmax(0,2fr)_9rem_minmax(0,1.5fr)_4.5rem] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-neutral-500 sm:grid">
+        <div class="hidden grid-cols-[3.5rem_minmax(0,2fr)_9rem_minmax(0,1.5fr)_4.5rem] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-neutral-500 sm:grid">
+          <label class="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              class="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+              :checked="allPaid"
+              :indeterminate="somePaid"
+              :disabled="editable.length === 0"
+              :aria-label="t('admin.funds.paidAll')"
+              @change="toggleAllPaid"
+            />
+            {{ t('admin.funds.dutyPaid') }}
+          </label>
           <span>{{ t('admin.funds.providedBy') }}</span>
           <span class="text-right">{{ t('admin.funds.amount') }}</span>
           <span>{{ t('admin.funds.remark') }}</span>
@@ -273,8 +302,18 @@ async function save() {
         <div
           v-for="row in rows"
           :key="row.key"
-          class="grid grid-cols-1 gap-2 rounded-lg border border-neutral-200 p-2 sm:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1.5fr)_4.5rem] sm:items-start sm:border-0 sm:p-0"
+          class="grid grid-cols-1 gap-2 rounded-lg border border-neutral-200 p-2 sm:grid-cols-[3.5rem_minmax(0,2fr)_9rem_minmax(0,1.5fr)_4.5rem] sm:items-start sm:border-0 sm:p-0"
         >
+          <label class="flex items-center gap-2 text-sm text-neutral-700 sm:justify-center sm:pt-2.5">
+            <input
+              v-model="row.paid"
+              type="checkbox"
+              class="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="row.duty?.paid"
+              :aria-label="t('admin.funds.dutyPaid')"
+            />
+            <span class="sm:hidden">{{ t('admin.funds.dutyPaid') }}</span>
+          </label>
           <div class="min-w-0">
             <div v-if="row.duty" class="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1.5" :class="row.duty.paid ? 'opacity-60' : ''">
               <p class="truncate text-sm font-medium text-neutral-900">
@@ -306,6 +345,8 @@ async function save() {
               :disabled="row.duty?.paid"
               :placeholder="t('admin.funds.amount')"
               class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-right text-sm tabular-nums focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:cursor-not-allowed disabled:opacity-60"
+              :class="!row.paid && !row.duty?.paid ? 'text-neutral-400 line-through' : ''"
+              :title="!row.paid && !row.duty?.paid ? t('admin.funds.notTickedZero') : undefined"
               :aria-label="t('admin.funds.amount')"
             />
             <p v-if="rowError(row, 'amount')" class="mt-1 text-xs text-danger-600">{{ rowError(row, 'amount') }}</p>
@@ -329,7 +370,7 @@ async function save() {
       <p class="text-xs text-neutral-500">{{ t('admin.funds.emptyAmountSkipped') }}</p>
 
       <div class="space-y-1 rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
-        <p>{{ t('admin.funds.copyTotal', { n: toSave.length }) }}: <span class="font-semibold text-neutral-900">{{ money(total) }}</span></p>
+        <p>{{ t('admin.funds.copyTotal', { n: paidCount }) }}: <span class="font-semibold text-neutral-900">{{ money(total) }}</span></p>
         <p>{{ t('admin.funds.balanceAfter') }}: <span class="font-semibold text-neutral-900">{{ money(after) }}</span></p>
       </div>
     </form>
