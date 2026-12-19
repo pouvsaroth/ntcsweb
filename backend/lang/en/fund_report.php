@@ -28,5 +28,8 @@ return [
     'grand_total' => 'Total still owed',
     'none' => 'Everyone has paid for this period.',
     'generated' => 'Printed',
+    'paid_duty_title' => 'Paid duty',
+    'grand_total_paid' => 'Total paid',
+    'none_paid' => 'Nobody has paid in full for this period yet.',
     'from_start' => 'Each duty is counted from its own start month.',
 ];

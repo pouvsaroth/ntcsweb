@@ -91,17 +91,18 @@ async function exportExcel() {
   }
 }
 
-const exportingPdf = ref(false)
-async function exportPdf() {
-  exportingPdf.value = true
+/** Which PDF is downloading: who has not paid yet, or who has paid in full. */
+const exportingPdf = ref<'unpaid' | 'paid' | null>(null)
+async function exportPdf(kind: 'unpaid' | 'paid') {
+  exportingPdf.value = kind
   error.value = null
   try {
     const typeName = fundType.value ? types.value.find((type) => type.code === fundType.value)?.name : undefined
-    await fundUnpaidDutyService.pdf(filters(), typeName)
+    await fundUnpaidDutyService.pdf(filters(), typeName, kind === 'paid')
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : t('admin.fundUnpaidDuty.exportFailed')
   } finally {
-    exportingPdf.value = false
+    exportingPdf.value = null
   }
 }
 
@@ -137,7 +138,8 @@ onMounted(() => {
       <div class="col-span-2 flex flex-wrap gap-2">
         <BaseButton :loading="loading" @click="load">{{ t('admin.fundUnpaidDuty.show') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" :loading="exporting" @click="exportExcel">{{ t('admin.fundUnpaidDuty.excel') }}</BaseButton>
-        <BaseButton v-if="report" variant="outline" :loading="exportingPdf" @click="exportPdf">PDF</BaseButton>
+        <BaseButton v-if="report" variant="outline" :loading="exportingPdf === 'unpaid'" @click="exportPdf('unpaid')">{{ t('admin.fundUnpaidDuty.pdfUnpaid') }}</BaseButton>
+        <BaseButton v-if="report" variant="outline" :loading="exportingPdf === 'paid'" @click="exportPdf('paid')">{{ t('admin.fundUnpaidDuty.pdfPaid') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" @click="printPage">{{ t('admin.fundUnpaidDuty.print') }}</BaseButton>
       </div>
     </div>

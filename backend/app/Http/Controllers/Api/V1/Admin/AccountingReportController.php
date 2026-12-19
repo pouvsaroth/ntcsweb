@@ -9,6 +9,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Account;
 use App\Models\Tenant;
 use App\Services\Accounting\AccountingReportService;
+use App\Services\Accounting\IncomeExpensePdf;
 use App\Services\Billing\CurrencyConversionService;
 use App\Support\Accounting\AccountType;
 use App\Support\Authorization\Permissions;
@@ -98,6 +99,44 @@ final class AccountingReportController extends Controller
             'net_profit_usd' => round($revenue['total_usd'] - $expenses['total_usd'], 2),
             'net_profit_khr' => round($revenue['total_khr'] - $expenses['total_khr']),
             'is_profit' => $net >= 0,
+        ]);
+    }
+
+    /** Financial Reports > PDF: income and expenses by account, with the net profit or loss. */
+    public function incomeExpensePdf(Request $request, IncomeExpensePdf $pdf): HttpResponse
+    {
+        $this->authorizeReports($request);
+        abort_unless($request->user()?->hasPermission(Permissions::REPORTS_FINANCIAL_EXPORT), 403);
+        $request->validate(['date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date']]);
+        [$dateFrom, $dateTo] = $this->range($request);
+
+        $section = function (array $report): array {
+            return [
+                'lines' => $report['lines']->map(fn (array $row) => [
+                    'code' => $row['account']->code,
+                    'name' => $row['account']->name,
+                    'usd' => $row['amount_usd'],
+                    'khr' => $row['amount_khr'],
+                ])->values()->all(),
+                'total_usd' => $report['total_usd'],
+                'total_khr' => $report['total_khr'],
+            ];
+        };
+        $income = $section($this->grouped(AccountType::REVENUE, $dateFrom, $dateTo));
+        $expenses = $section($this->grouped(AccountType::EXPENSE, $dateFrom, $dateTo));
+        $netUsd = round($income['total_usd'] - $expenses['total_usd'], 2);
+
+        $content = $pdf->pdf([
+            'income' => $income,
+            'expenses' => $expenses,
+            'net_usd' => $netUsd,
+            'net_khr' => round($income['total_khr'] - $expenses['total_khr']),
+            'is_profit' => $netUsd >= 0,
+        ], $dateFrom, $dateTo);
+
+        return response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="income-expense-'.($dateTo ?? now()->toDateString()).'.pdf"',
         ]);
     }
 

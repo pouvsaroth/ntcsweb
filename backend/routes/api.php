@@ -1239,6 +1239,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('accounting/reports/expenses', [AccountingReportController::class, 'expenses'])->name('accounting.reports.expenses');
         Route::get('accounting/reports/profit-loss', [AccountingReportController::class, 'profitLoss'])->name('accounting.reports.profit-loss');
         Route::get('accounting/reports/cash-flow', [AccountingReportController::class, 'cashFlow'])->name('accounting.reports.cash-flow');
+        Route::get('accounting/reports/income-expense/pdf', [AccountingReportController::class, 'incomeExpensePdf'])->name('accounting.reports.income-expense.pdf');
 
         Route::get('accounting/periods', [AccountingPeriodController::class, 'index'])->name('accounting.periods.index');
         Route::post('accounting/periods/close', [AccountingPeriodController::class, 'close'])->name('accounting.periods.close');

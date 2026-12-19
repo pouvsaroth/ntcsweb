@@ -188,10 +188,10 @@ export const fundUnpaidDutyService = {
       `/fund-reports/unpaid-duty/excel?${new URLSearchParams(byMonthParams(filters)).toString()}`,
       `fund-unpaid-duty-${new Date().toISOString().slice(0, 10)}.xlsx`,
     ),
-  /** Who has not paid yet, by name then month. `fundTypeName`: the type's label, printed in the heading. */
-  pdf: (filters: FundUnpaidDutyFilters, fundTypeName?: string) =>
+  /** Who has not paid yet (or, with `paid`, who has paid in full), by name then month. `fundTypeName`: the type's label, printed in the heading. */
+  pdf: (filters: FundUnpaidDutyFilters, fundTypeName?: string, paid = false) =>
     apiDownload(
-      `/fund-reports/unpaid-duty/pdf?${new URLSearchParams({ ...byMonthParams(filters), ...(fundTypeName ? { fund_type_name: fundTypeName } : {}) }).toString()}`,
-      `fund-unpaid-duty-${new Date().toISOString().slice(0, 10)}.pdf`,
+      `/fund-reports/unpaid-duty/pdf?${new URLSearchParams({ ...byMonthParams(filters), ...(fundTypeName ? { fund_type_name: fundTypeName } : {}), ...(paid ? { paid: '1' } : {}) }).toString()}`,
+      `fund-${paid ? 'paid' : 'unpaid'}-duty-${new Date().toISOString().slice(0, 10)}.pdf`,
     ),
 }

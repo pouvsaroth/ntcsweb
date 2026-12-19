@@ -8,8 +8,10 @@ use App\Models\FundProvider;
 use App\Models\FundProviderDuty;
 use App\Models\LookupCategory;
 use App\Models\LookupValue;
+use App\Services\Fund\FundUnpaidDutyReport;
 use App\Support\Authorization\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\HasAcademicAdmin;
 use Tests\Concerns\HasChartOfAccounts;
@@ -157,13 +159,13 @@ class FundUnpaidDutyTest extends TestCase
         $this->moneyIn($welfare['id'], $paid->id, 5, $m0);
         $this->moneyIn($welfare['id'], $zed->id, 10, $m1);
 
-        $report = app(\App\Services\Fund\FundUnpaidDutyReport::class);
+        $report = app(FundUnpaidDutyReport::class);
         $html = $report->html($report->build([]), []);
         // The period in the heading has month labels too: look in the table only.
         $body = substr($html, strpos($html, '<tbody>'));
 
         // Amy first (by name), then Zed; each one's months in order; nobody who paid in full.
-        $label = fn (string $m) => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
+        $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
         $order = array_map(fn (string $text) => strpos($body, $text), ['Amy', $label($m1), 'Zed', $label($m2)]);
         $this->assertNotContains(false, $order);
         $sorted = $order;
@@ -176,6 +178,36 @@ class FundUnpaidDutyTest extends TestCase
         if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
             $response = $this->get('/api/v1/fund-reports/unpaid-duty/pdf?fund_type=WELFARE&fund_type_name=Welfare')->assertOk();
             $response->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF-', $response->getContent());
+        }
+    }
+
+    public function test_the_paid_pdf_lists_who_has_paid_in_full_with_what_was_given(): void
+    {
+        $welfare = $this->fund('Welfare');
+        [$m1, $m0] = [now()->subMonth()->format('Y-m'), now()->format('Y-m')];
+        $bob = FundProvider::factory()->create(['name' => 'Bob']);
+        $amy = FundProvider::factory()->create(['name' => 'Amy']);
+        $owing = FundProvider::factory()->create(['name' => 'Still owing']);
+        FundProviderDuty::query()->create(['fund_provider_id' => $bob->id, 'fund_id' => $welfare['id'], 'amount' => 10, 'from_month' => "{$m1}-01"]);
+        FundProviderDuty::query()->create(['fund_provider_id' => $amy->id, 'fund_id' => $welfare['id'], 'amount' => 7, 'from_month' => "{$m0}-01"]);
+        FundProviderDuty::query()->create(['fund_provider_id' => $owing->id, 'fund_id' => $welfare['id'], 'amount' => 5, 'from_month' => "{$m0}-01"]);
+        $this->moneyIn($welfare['id'], $bob->id, 10, $m1);
+        $this->moneyIn($welfare['id'], $bob->id, 10, $m0);
+        $this->moneyIn($welfare['id'], $amy->id, 7, $m0);
+        $this->moneyIn($welfare['id'], $owing->id, 2, $m0); // partly: not in the paid list
+
+        $report = app(FundUnpaidDutyReport::class);
+        $html = $report->html($report->build(['include_paid' => true]), [], true);
+        $body = substr($html, strpos($html, '<tbody>'));
+
+        $this->assertStringContainsString(__('fund_report.paid_duty_title'), $html);
+        $this->assertStringNotContainsString('Still owing', $html);
+        $this->assertLessThan(strpos($body, 'Bob'), strpos($body, 'Amy'));
+        $this->assertStringContainsString('$27.00', $html); // 10 + 10 + 7 paid
+
+        if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
+            $response = $this->get('/api/v1/fund-reports/unpaid-duty/pdf?paid=1')->assertOk();
             $this->assertStringStartsWith('%PDF-', $response->getContent());
         }
     }

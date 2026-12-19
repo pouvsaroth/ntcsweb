@@ -64,6 +64,21 @@ async function load() {
   }
 }
 
+const exportingPdf = ref(false)
+/** Income and expenses by account with the net profit or loss, for the chosen dates. */
+async function exportPdf() {
+  exportingPdf.value = true
+  loadError.value = null
+  try {
+    const query = new URLSearchParams({ date_from: dateFrom.value, date_to: dateTo.value }).toString()
+    await apiDownload(`/accounting/reports/income-expense/pdf?${query}`, `income-expense-${dateTo.value}.pdf`)
+  } catch (error) {
+    loadError.value = error instanceof ApiRequestError ? error.message : t('admin.accountingReports.exportPdfFailed')
+  } finally {
+    exportingPdf.value = false
+  }
+}
+
 async function exportCsv() {
   const endpoint = activeTab.value === 'revenue' ? 'revenue' : 'expenses'
   const query = new URLSearchParams({ format: 'csv', date_from: dateFrom.value, date_to: dateTo.value }).toString()
@@ -129,6 +144,9 @@ onMounted(() => load())
         <BaseInput v-model="dateTo" type="date" :label="t('admin.accountingReports.dateTo')" />
         <BaseButton v-if="activeTab === 'revenue' || activeTab === 'expenses'" variant="outline" @click="exportCsv">
           {{ t('admin.accountingReports.exportCsv') }}
+        </BaseButton>
+        <BaseButton v-if="activeTab !== 'cash-flow'" variant="outline" :loading="exportingPdf" @click="exportPdf">
+          {{ t('admin.accountingReports.exportPdf') }}
         </BaseButton>
       </div>
     </div>

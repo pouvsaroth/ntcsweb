@@ -229,10 +229,11 @@ final class FundUnpaidDutyReport
      *
      * @param  array<string, mixed>  $report  build()
      * @param  array<string, mixed>  $filters  the filters build() was given; fund_type_name is the type's label, for the heading only
+     * @param  bool  $paid  the other way round: who has paid in full, month by month (build() with include_paid), totals of what was given
      */
-    public function pdf(array $report, array $filters): string
+    public function pdf(array $report, array $filters, bool $paid = false): string
     {
-        return $this->renderer->render($this->html($report, $filters), 'A4', 10);
+        return $this->renderer->render($this->html($report, $filters, $paid), 'A4', 10);
     }
 
     /**
@@ -241,13 +242,14 @@ final class FundUnpaidDutyReport
      * @param  array<string, mixed>  $report
      * @param  array<string, mixed>  $filters
      */
-    public function html(array $report, array $filters): string
+    public function html(array $report, array $filters, bool $paid = false): string
     {
         $tenant = $this->context->getOrFail();
         $timezone = $tenant->timezone ?: 'Asia/Phnom_Penh';
         $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
 
-        $rows = $report['rows'];
+        $rows = array_values(array_filter($report['rows'], fn (array $row) => ($row['status'] === self::PAID) === $paid));
+        $amount = $paid ? 'given' : 'owes';
         usort($rows, fn ($a, $b) => [mb_strtolower($a['name']), $a['provider_id'], $a['month'], $a['fund_name']] <=> [mb_strtolower($b['name']), $b['provider_id'], $b['month'], $b['fund_name']]);
 
         $providers = [];
@@ -255,9 +257,16 @@ final class FundUnpaidDutyReport
             $p = &$providers[$row['provider_id']];
             $p ??= ['name' => $row['name'], 'code' => $row['code'], 'phone' => $row['phone'], 'rows' => [], 'totals' => []];
             $p['rows'][] = $row;
-            $p['totals'][$row['currency']] = round(($p['totals'][$row['currency']] ?? 0) + $row['owes'], 2);
+            $p['totals'][$row['currency']] = round(($p['totals'][$row['currency']] ?? 0) + $row[$amount], 2);
             unset($p);
         }
+
+        $totals = [];
+        foreach ($rows as $row) {
+            $totals[$row['currency']] ??= ['currency' => $row['currency'], 'amount' => 0.0];
+            $totals[$row['currency']]['amount'] = round($totals[$row['currency']]['amount'] + $row[$amount], 2);
+        }
+        uksort($totals, fn ($a, $b) => ($a === 'USD' ? 0 : 1) <=> ($b === 'USD' ? 0 : 1) ?: strcmp($a, $b));
 
         $fundId = $filters['fund_id'] ?? null;
         $providerId = $filters['fund_provider_id'] ?? null;
@@ -275,7 +284,8 @@ final class FundUnpaidDutyReport
             'period' => $label($report['from_month']).' – '.$label($report['to_month']),
             'scope' => $scope,
             'providers' => array_values($providers),
-            'totals' => $report['totals'],
+            'totals' => array_values($totals),
+            'paid' => $paid,
             'label' => $label,
             'money' => fn (float $v, string $currency) => $currency === 'KHR' ? number_format($v, 0).' ៛' : '$'.number_format($v, 2),
             'generatedAt' => now($timezone)->format('d-m-Y H:i'),

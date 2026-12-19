@@ -30,16 +30,21 @@ final class FundUnpaidDutyController extends Controller
         ]);
     }
 
-    /** Who has not paid yet, by name then month, as a PDF (FundUnpaidDutyReport::pdf). */
+    /** Who has not paid yet (or, with paid=1, who has paid in full), by name then month, as a PDF (FundUnpaidDutyReport::pdf). */
     public function pdf(Request $request, FundUnpaidDutyReport $report): Response
     {
         $filters = $this->filters($request);
-        $filters['fund_type_name'] = $request->validate(['fund_type_name' => ['nullable', 'string', 'max:100']])['fund_type_name'] ?? null;
-        $bytes = $report->pdf($report->build($filters), $filters);
+        $extra = $request->validate(['fund_type_name' => ['nullable', 'string', 'max:100'], 'paid' => ['nullable', 'boolean']]);
+        $filters['fund_type_name'] = $extra['fund_type_name'] ?? null;
+        $paid = $request->boolean('paid');
+        if ($paid) {
+            $filters['include_paid'] = true;
+        }
+        $bytes = $report->pdf($report->build($filters), $filters, $paid);
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="fund-unpaid-duty-'.now()->format('Y-m-d').'.pdf"',
+            'Content-Disposition' => 'attachment; filename="fund-'.($paid ? 'paid' : 'unpaid').'-duty-'.now()->format('Y-m-d').'.pdf"',
         ]);
     }
 
