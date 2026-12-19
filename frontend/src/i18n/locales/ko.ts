@@ -7724,6 +7724,8 @@ const ko: MessageSchema = {
       deleteFailed: '삭제할 수 없습니다.',
     },
     fundUnpaidDuty: {
+      type: '기금 유형',
+      allTypes: '모든 유형',
       title: '미납 정기 기부',
       subtitle: '매월 정해진 금액을 모두 내지 않은 정기 제공자를 이번 달까지 월별로 보여 줍니다. 해당 기금으로 들어온 입금만 "대상 월" 기준으로 계산합니다.',
       fromMonth: '시작 월',

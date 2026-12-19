@@ -30,12 +30,13 @@ class FundUnpaidDutyTest extends TestCase
         $this->setUpChartOfAccounts();
         $category = LookupCategory::query()->create(['code' => 'FUND_TYPE', 'name' => 'Fund Type']);
         LookupValue::query()->create(['lookup_category_id' => $category->id, 'code' => 'WELFARE', 'sort_order' => 0]);
+        LookupValue::query()->create(['lookup_category_id' => $category->id, 'code' => 'BUILDING', 'sort_order' => 1]);
     }
 
-    private function fund(string $name): array
+    private function fund(string $name, string $type = 'WELFARE'): array
     {
         return $this->postJson('/api/v1/funds', [
-            'name' => $name, 'fund_type' => 'WELFARE', 'currency' => 'USD', 'opened_on' => now()->subYear()->toDateString(),
+            'name' => $name, 'fund_type' => $type, 'currency' => 'USD', 'opened_on' => now()->subYear()->toDateString(),
         ])->assertCreated()->json('data');
     }
 
@@ -50,7 +51,7 @@ class FundUnpaidDutyTest extends TestCase
     public function test_it_lists_each_month_a_duty_provider_did_not_fully_give(): void
     {
         $welfare = $this->fund('Welfare');
-        $building = $this->fund('Building');
+        $building = $this->fund('Building', 'BUILDING');
         $sok = FundProvider::factory()->create(['name' => 'Sok', 'phone' => '012111222']);
         $quiet = FundProvider::factory()->create(['name' => 'Quiet']);
         [$m3, $m2, $m1, $m0] = [now()->subMonths(3)->format('Y-m'), now()->subMonths(2)->format('Y-m'), now()->subMonth()->format('Y-m'), now()->format('Y-m')];
@@ -82,6 +83,8 @@ class FundUnpaidDutyTest extends TestCase
         // Filters.
         $this->assertSame(['Quiet'], array_column($this->getJson("/api/v1/fund-reports/unpaid-duty?fund_provider_id={$quiet->id}")->json('data.rows'), 'name'));
         $this->assertSame([], $this->getJson("/api/v1/fund-reports/unpaid-duty?fund_id={$building['id']}")->json('data.rows'));
+        $this->assertSame([], $this->getJson('/api/v1/fund-reports/unpaid-duty?fund_type=BUILDING')->json('data.rows'));
+        $this->assertCount(3, $this->getJson('/api/v1/fund-reports/unpaid-duty?fund_type=WELFARE')->json('data.rows'));
         $this->assertCount(1, $this->getJson("/api/v1/fund-reports/unpaid-duty?from_month={$m1}&to_month={$m1}")->json('data.rows'));
 
         // Paying the rest clears the month.

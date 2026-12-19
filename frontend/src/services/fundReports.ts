@@ -168,6 +168,8 @@ export interface FundUnpaidDuty {
 export interface FundUnpaidDutyFilters {
   from_month?: string
   to_month?: string
+  /** A FUND_TYPE code. */
+  fund_type?: string
   fund_id?: string
   fund_provider_id?: string
 }

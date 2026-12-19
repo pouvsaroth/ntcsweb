@@ -32,8 +32,8 @@ final class FundUnpaidDutyReport
     public function __construct(private readonly TenantContext $context) {}
 
     /**
-     * @param  array{from_month?: string|null, to_month?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null}  $filters
-     *                                                                                                                                           from_month defaults to the first duty's month; to_month to this month (never later).
+     * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null}  $filters
+     *                                                                                                                                                                    from_month defaults to the first duty's month; to_month to this month (never later). fund_type: a FUND_TYPE code.
      * @return array{from_month: string, to_month: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
      */
     public function build(array $filters): array
@@ -45,6 +45,7 @@ final class FundUnpaidDutyReport
         $duties = FundProviderDuty::query()
             ->with(['fund:id,name,currency', 'provider:id,code,name,phone'])
             ->when($fundId, fn ($q, $id) => $q->where('fund_id', $id))
+            ->when($filters['fund_type'] ?? null, fn ($q, $type) => $q->whereHas('fund', fn ($f) => $f->where('fund_type', $type)))
             ->when($providerId, fn ($q, $id) => $q->where('fund_provider_id', $id))
             ->get();
 

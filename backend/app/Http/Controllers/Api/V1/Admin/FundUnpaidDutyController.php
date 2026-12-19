@@ -38,6 +38,7 @@ final class FundUnpaidDutyController extends Controller
         return $request->validate([
             'from_month' => ['nullable', 'date_format:Y-m'],
             'to_month' => ['nullable', 'date_format:Y-m'],
+            'fund_type' => ['nullable', 'string', 'max:50'],
             'fund_id' => ['nullable', 'integer'],
             'fund_provider_id' => ['nullable', 'integer'],
         ]);
