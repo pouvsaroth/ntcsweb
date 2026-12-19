@@ -145,7 +145,8 @@ async function save() {
     </form>
     <template #footer>
       <BaseButton variant="outline" @click="emit('update:modelValue', false)">{{ t('common.close') }}</BaseButton>
-      <BaseButton :loading="saving" :disabled="Number(form.amount || 0) <= 0 || !form.cash_account_id || after < 0" @click="save">
+      <!-- Money in may be 0 (saved from the Money in list, filled in later); money out needs an amount. -->
+      <BaseButton :loading="saving" :disabled="(isOut ? Number(form.amount || 0) <= 0 : form.amount === '' || Number(form.amount) < 0) || !form.cash_account_id || after < 0" @click="save">
         {{ editing ? t('admin.funds.saveChanges') : isOut ? t('admin.funds.moneyOut') : t('admin.funds.moneyIn') }}
       </BaseButton>
     </template>

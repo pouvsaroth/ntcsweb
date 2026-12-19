@@ -114,6 +114,45 @@ class FundTest extends TestCase
         $this->assertSame(2, FundTransaction::query()->where('fund_id', $fund['id'])->count());
     }
 
+    public function test_money_in_saved_as_zero_waits_unposted_until_its_amount_is_filled_in(): void
+    {
+        $fund = $this->create(['opened_on' => '2026-01-05', 'opening_amount' => null, 'cash_account_id' => null]);
+        $sok = FundProvider::factory()->create(['name' => 'Sok Dara']);
+        $chan = FundProvider::factory()->create(['name' => 'Chan']);
+        $row = fn (int $providerId, float $amount) => ['amount' => $amount, 'transacted_on' => '2026-03-05', 'for_month' => '2026-03', 'cash_account_id' => $this->cashAccount->id, 'fund_provider_id' => $providerId];
+
+        // The Money in list saves every giver; one amount is not known yet.
+        $this->postJson("/api/v1/funds/{$fund['id']}/entries/copy", ['entries' => [$row($sok->id, 50), $row($chan->id, 0)]])
+            ->assertCreated()->assertJsonPath('data.count', 2)->assertJsonPath('data.fund.balance', 50);
+
+        $zero = FundTransaction::query()->where('fund_provider_id', $chan->id)->sole();
+        $this->assertNull($zero->transaction_id);
+        $this->assertSame(1, FinancialTransaction::query()->where('type', TransactionType::FUND)->count());
+        $this->assertEquals(50, $this->cash());
+
+        // Filled in later: now it is posted.
+        $this->putJson("/api/v1/fund-entries/{$zero->id}", [...$row($chan->id, 30)])->assertOk()->assertJsonPath('data.balance', 80);
+        $this->assertNotNull($zero->fresh()->transaction_id);
+        $this->assertEquals(80, $this->cash());
+
+        // Back to 0: the posting is reversed and nothing new is posted.
+        $this->putJson("/api/v1/fund-entries/{$zero->id}", [...$row($chan->id, 0)])->assertOk()->assertJsonPath('data.balance', 50);
+        $this->assertNull($zero->fresh()->transaction_id);
+        $this->assertEquals(50, $this->cash());
+
+        // A zero row can be removed like any other.
+        $this->deleteJson("/api/v1/fund-entries/{$zero->id}")->assertOk();
+    }
+
+    public function test_money_out_still_needs_an_amount(): void
+    {
+        $fund = $this->create();
+
+        $this->entry($fund['id'], 'out', 0)->assertJsonValidationErrors('amount');
+        $this->entry($fund['id'], 'in', -5)->assertJsonValidationErrors('amount');
+        $this->entry($fund['id'], 'in', 0)->assertCreated()->assertJsonPath('data.posted', false);
+    }
+
     public function test_the_type_must_come_from_the_list(): void
     {
         $this->postJson('/api/v1/funds', ['name' => 'X', 'fund_type' => 'NOPE', 'currency' => 'USD', 'opened_on' => now()->toDateString()])

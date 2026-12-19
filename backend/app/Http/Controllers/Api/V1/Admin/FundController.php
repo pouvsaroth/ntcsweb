@@ -150,7 +150,8 @@ final class FundController extends Controller
 
         $data = $request->validate([
             'type' => ['required', Rule::in(FundTransaction::TYPES)],
-            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
+            // Money in may be 0 (filled in later); money out needs an amount (FundService::assertAmount).
+            'amount' => ['required', 'numeric', $request->input('type') === FundTransaction::IN ? 'min:0' : 'gt:0', 'max:9999999999'],
             'transacted_on' => ['required', 'date'],
             'for_month' => ['nullable', 'date_format:Y-m'],
             'cash_account_id' => ['required', 'integer', $this->cashAccountRule()],
@@ -176,7 +177,8 @@ final class FundController extends Controller
 
         $data = $request->validate([
             'entries' => ['required', 'array', 'min:1', 'max:500'],
-            'entries.*.amount' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
+            // 0 = given, amount not known yet: filled in later by editing the row.
+            'entries.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999999'],
             'entries.*.transacted_on' => ['required', 'date'],
             'entries.*.for_month' => ['required', 'date_format:Y-m'],
             'entries.*.cash_account_id' => ['required', 'integer', $this->cashAccountRule()],
@@ -260,7 +262,7 @@ final class FundController extends Controller
 
         $isOut = $entry->type === FundTransaction::OUT;
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
+            'amount' => ['required', 'numeric', $isOut ? 'gt:0' : 'min:0', 'max:9999999999'],
             'transacted_on' => ['required', 'date'],
             'for_month' => ['nullable', 'date_format:Y-m'],
             'cash_account_id' => ['required', 'integer', $this->cashAccountRule()],

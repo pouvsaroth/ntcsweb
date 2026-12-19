@@ -76,9 +76,7 @@ final class FundService
             }
 
             $amount = round((float) $data['amount'], $fund->currency === 'KHR' ? 0 : 2);
-            if ($amount <= 0) {
-                throw ValidationException::withMessages(['amount' => __('The amount must be greater than zero.')]);
-            }
+            $this->assertAmount($amount, $data['type']);
 
             $entry = new FundTransaction([
                 'fund_id' => $fund->id,
@@ -98,7 +96,9 @@ final class FundService
                 $this->assertNeverOverdrawn($fund, add: $entry);
             }
             $entry->save();
-            $this->post($fund, $entry, $actor);
+            if ($amount > 0) {
+                $this->post($fund, $entry, $actor);
+            }
 
             return $entry;
         });
@@ -127,9 +127,7 @@ final class FundService
             }
 
             $amount = round((float) $data['amount'], $fund->currency === 'KHR' ? 0 : 2);
-            if ($amount <= 0) {
-                throw ValidationException::withMessages(['amount' => __('The amount must be greater than zero.')]);
-            }
+            $this->assertAmount($amount, $entry->type);
 
             $isIn = $entry->type === FundTransaction::IN;
             $entry->fill([
@@ -149,18 +147,34 @@ final class FundService
             $ledgerChanged = $entry->isDirty(['amount', 'transacted_on', 'for_month', 'cash_account_id']);
             $entry->save();
 
+            // A money in saved as 0 was never posted: it is posted once it has an amount.
             if ($ledgerChanged || $entry->transaction_id === null) {
                 if ($entry->transaction_id) {
                     $old = FinancialTransaction::query()->find($entry->transaction_id);
                     if ($old && $old->status === TransactionStatus::POSTED) {
                         $this->transactions->reverse($old, TransactionType::FUND, $actor);
                     }
+                    $entry->forceFill(['transaction_id' => null])->save();
                 }
-                $this->post($fund, $entry, $actor);
+                if ($amount > 0) {
+                    $this->post($fund, $entry, $actor);
+                }
             }
 
             return $entry;
         });
+    }
+
+    /**
+     * Money out needs an amount. Money in may be 0: the Money in list saves
+     * every giver, and the amounts not known yet are filled in later (edit).
+     * Until then it is not posted to the ledger and counts as nothing given.
+     */
+    private function assertAmount(float $amount, string $type): void
+    {
+        if ($amount < 0 || ($amount == 0 && $type !== FundTransaction::IN)) {
+            throw ValidationException::withMessages(['amount' => __('The amount must be greater than zero.')]);
+        }
     }
 
     /** Post an entry to the ledger: Cash/Bank <-> Funds. */

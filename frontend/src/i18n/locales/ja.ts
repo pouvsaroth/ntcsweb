@@ -8166,7 +8166,7 @@ const ja: MessageSchema = {
       newType: '+ 新しい基金種類', newTypeTitle: '新しい基金種類', typeNameEn: '名前（英語）', typeNameKm: '名前（クメール語）', typeNameKmHint: '空欄の場合は英語名を使います。', typeSaveFailed: '基金種類を追加できませんでした。',
       providedBy: '提供者', staffTag: '職員', selectProvider: '提供者を選択', newProvider: '+ 新しい提供者',
       forMonth: '対象月', filterMonth: '月', allMonths: 'すべての月', select: '選択', selectAllIn: '入金をすべて選択', copyPicked: 'コピー ({n})', copyTip: '入金の行にチェックを入れ、コピーで別の月に再登録します。', copyTitle: '入金をコピー — {name}', copyHint: '上の支払日と対象月はすべての行に反映されます。金額・日付・月を変更、または行を削除してから保存してください。', payDate: '支払日', copyEmpty: '保存する行がありません。', copyTotal: '{n}件の合計', copySave: '{n}件を保存',
-      loadDuty: '定期拠出者を読み込む', addRow: '+ 行を追加', dutyLoaded: '{month} が未納の定期拠出者 {n} 名を追加しました。', dutyNone: '{month} に未納の定期拠出者はいません。', dutyLoadFailed: '定期拠出者を読み込めませんでした。', dutyOwes: '定額 {due} · 未納 {owes}', emptyAmountSkipped: '金額のない行はスキップされます。', moneyInSave: '入金 ({n})',
+      loadDuty: '定期拠出者を読み込む', addRow: '+ 行を追加', dutyLoaded: '{month} が未納の定期拠出者 {n} 名を追加しました。', dutyNone: '{month} に未納の定期拠出者はいません。', dutyLoadFailed: '定期拠出者を読み込めませんでした。', dutyOwes: '定額 {due} · 未納 {owes}', emptyAmountSkipped: '金額のない行は 0 として保存されます。後で編集して金額を入力してください。', moneyInSave: '入金 ({n})',
       title: '基金',
       subtitle: '建設基金や奨学基金など、別に管理する学校のお金です。入金と出金は会計に記録されます。',
       heldIn: '{currency} 残高',

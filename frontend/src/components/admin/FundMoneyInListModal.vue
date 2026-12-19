@@ -21,8 +21,10 @@ import { thisMonth } from '@/utils/date'
  * Fund > Money in, as a list: the date, For month and account once for all,
  * then one row per giver (staff or provider), amount and remark. "Load duty
  * providers" adds this fund's duty providers who still owe for that month,
- * with what they owe; "+ Add row" adds anyone else. Rows without an amount
- * are skipped. Saved together (all or nothing) through the Copy endpoint.
+ * with what they owe; "+ Add row" adds anyone else. Every row with a giver
+ * is saved — an empty amount as 0, filled in later by editing the row (a 0
+ * is not posted to the ledger until then). Fully blank rows are left out.
+ * Saved together (all or nothing) through the Copy endpoint.
  */
 const props = defineProps<{ modelValue: boolean; fund: Fund | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
@@ -73,8 +75,9 @@ const addProviderOpen = ref(false)
 const addProviderFor = ref<number | null>(null)
 
 const money = (value: number) => formatMoney(value, props.fund?.currency ?? 'USD')
-const toSave = computed(() => rows.value.filter((row) => Number(row.amount || 0) > 0))
-const total = computed(() => toSave.value.reduce((sum, row) => sum + Number(row.amount), 0))
+// Every row with a giver or an amount; an empty amount is saved as 0 (filled in later).
+const toSave = computed(() => rows.value.filter((row) => row.provided_by || Number(row.amount || 0) > 0))
+const total = computed(() => toSave.value.reduce((sum, row) => sum + Number(row.amount || 0), 0))
 const after = computed(() => (props.fund?.balance ?? 0) + total.value)
 const canSave = computed(() => toSave.value.length > 0 && !!all.cash_account_id && !!all.transacted_on && !!all.for_month)
 
@@ -182,7 +185,7 @@ async function save() {
     await fundsService.copyEntries(
       props.fund.id,
       sending.map((row) => ({
-        amount: Number(row.amount),
+        amount: Number(row.amount || 0),
         transacted_on: all.transacted_on,
         for_month: all.for_month,
         cash_account_id: Number(all.cash_account_id),
