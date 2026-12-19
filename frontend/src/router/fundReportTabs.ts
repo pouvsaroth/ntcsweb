@@ -13,4 +13,5 @@ export const fundReportTabs: FundReportTab[] = [
   { to: '/admin/fund-reports/summary', labelKey: 'admin.fundReports.tabs.summary', permission: 'funds.view' },
   { to: '/admin/fund-reports/money-in-out', labelKey: 'admin.fundReports.tabs.moneyInOut', permission: 'funds.view' },
   { to: '/admin/fund-reports/providers-by-month', labelKey: 'admin.fundReports.tabs.byMonth', permission: 'funds.view' },
+  { to: '/admin/fund-reports/unpaid-duty', labelKey: 'admin.fundReports.tabs.unpaidDuty', permission: 'funds.view' },
 ]

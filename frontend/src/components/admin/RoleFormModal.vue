@@ -438,6 +438,7 @@ const MODULES: ModuleEntry[] = [
   tab('Fund', 'Reports', 'Summary', '/admin/fund-reports/summary', ['funds.view']),
   tab('Fund', 'Reports', 'Money in & out', '/admin/fund-reports/money-in-out', ['funds.view']),
   tab('Fund', 'Reports', 'Providers by month', '/admin/fund-reports/providers-by-month', ['funds.view']),
+  tab('Fund', 'Reports', 'Unpaid duty', '/admin/fund-reports/unpaid-duty', ['funds.view']),
   { name: 'Party dashboard', group: 'Political Party', actions: { view: 'party-dashboard.view' } },
   { name: 'Party Structure', group: 'Political Party', parent: 'Party Structure', menu: true, actions: crud('party-structure') },
   tab('Political Party', 'Party Structure', 'Chart', '/admin/party/structure/chart', ['party-structure.view']),

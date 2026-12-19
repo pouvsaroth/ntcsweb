@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Fund;
+
+use App\Models\FundProviderDuty;
+use App\Models\FundTransaction;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Options;
+use OpenSpout\Writer\XLSX\Writer;
+
+/**
+ * Fund > Reports > Unpaid duty: one row per duty provider per month they
+ * did not fully give their duty amount (Fund > Providers > duties), up to
+ * this month. Only money in to the duty's own fund counts, under its
+ * "For month" (or the month of its date when saved without one).
+ */
+final class FundUnpaidDutyReport
+{
+    /** At most this many months. */
+    public const MAX_MONTHS = 24;
+
+    public const UNPAID = 'unpaid';
+
+    public const PARTLY_PAID = 'partly_paid';
+
+    public function __construct(private readonly TenantContext $context) {}
+
+    /**
+     * @param  array{from_month?: string|null, to_month?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null}  $filters
+     *                                                                                                                                           from_month defaults to the first duty's month; to_month to this month (never later).
+     * @return array{from_month: string, to_month: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
+     */
+    public function build(array $filters): array
+    {
+        $current = Carbon::now($this->context->get()?->timezone ?: 'Asia/Phnom_Penh')->startOfMonth();
+        $fundId = isset($filters['fund_id']) && $filters['fund_id'] !== '' ? (int) $filters['fund_id'] : null;
+        $providerId = isset($filters['fund_provider_id']) && $filters['fund_provider_id'] !== '' ? (int) $filters['fund_provider_id'] : null;
+
+        $duties = FundProviderDuty::query()
+            ->with(['fund:id,name,currency', 'provider:id,code,name,phone'])
+            ->when($fundId, fn ($q, $id) => $q->where('fund_id', $id))
+            ->when($providerId, fn ($q, $id) => $q->where('fund_provider_id', $id))
+            ->get();
+
+        $to = filled($filters['to_month'] ?? null) ? Carbon::createFromFormat('Y-m-d', $filters['to_month'].'-01')->startOfMonth() : $current->copy();
+        if ($to->gt($current)) {
+            $to = $current->copy(); // later months are not owed yet
+        }
+        $firstDuty = $duties->min(fn (FundProviderDuty $d) => $d->from_month->format('Y-m'));
+        $from = Carbon::createFromFormat('Y-m-d', ($filters['from_month'] ?? null ?: $firstDuty ?? $to->format('Y-m')).'-01')->startOfMonth();
+        if ($from->gt($to)) {
+            $from = $to->copy();
+        }
+        if ($from->diffInMonths($to) >= self::MAX_MONTHS) {
+            $from = $to->copy()->subMonths(self::MAX_MONTHS - 1);
+        }
+
+        $months = [];
+        for ($m = $from->copy(); $m->lte($to); $m->addMonth()) {
+            $months[] = $m->format('Y-m');
+        }
+
+        $given = $this->given($duties->pluck('fund_provider_id')->unique()->all(), $from, $to);
+
+        $rows = [];
+        foreach ($duties as $duty) {
+            if ($duty->fund === null || $duty->provider === null) {
+                continue;
+            }
+            foreach ($months as $m) {
+                if (! $duty->covers($m)) {
+                    continue;
+                }
+                $due = (float) $duty->amount;
+                $paid = $given[$duty->fund_provider_id.'|'.$duty->fund_id.'|'.$m] ?? 0.0;
+                $owes = round($due - $paid, 2);
+                if ($owes <= 0.005) {
+                    continue;
+                }
+                $rows[] = [
+                    'month' => $m,
+                    'duty_id' => $duty->id,
+                    'provider_id' => $duty->fund_provider_id,
+                    'code' => $duty->provider->code,
+                    'name' => $duty->provider->name,
+                    'phone' => $duty->provider->phone,
+                    'fund_id' => $duty->fund_id,
+                    'fund_name' => $duty->fund->name,
+                    'currency' => (string) $duty->fund->currency,
+                    'due' => $due,
+                    'given' => round($paid, 2),
+                    'owes' => $owes,
+                    'status' => $paid > 0.005 ? self::PARTLY_PAID : self::UNPAID,
+                ];
+            }
+        }
+
+        usort($rows, fn ($a, $b) => [$a['month'], $a['name'], $a['fund_name']] <=> [$b['month'], $b['name'], $b['fund_name']]);
+
+        $totals = [];
+        foreach ($rows as $row) {
+            $t = &$totals[$row['currency']];
+            $t ??= ['currency' => $row['currency'], 'owes' => 0.0, 'rows' => 0, 'providers' => []];
+            $t['owes'] += $row['owes'];
+            $t['rows']++;
+            $t['providers'][$row['provider_id']] = true;
+            unset($t);
+        }
+        uksort($totals, fn ($a, $b) => ($a === 'USD' ? 0 : 1) <=> ($b === 'USD' ? 0 : 1) ?: strcmp($a, $b));
+
+        return [
+            'from_month' => $from->format('Y-m'),
+            'to_month' => $to->format('Y-m'),
+            'rows' => $rows,
+            'totals' => array_values(array_map(fn ($t) => [
+                'currency' => $t['currency'],
+                'owes' => round($t['owes'], 2),
+                'rows' => $t['rows'],
+                'providers' => count($t['providers']),
+            ], $totals)),
+        ];
+    }
+
+    /**
+     * Money in per provider, fund and month.
+     *
+     * @param  list<int>  $providerIds
+     * @return array<string, float> 'provider|fund|YYYY-MM' => amount
+     */
+    private function given(array $providerIds, Carbon $from, Carbon $to): array
+    {
+        if ($providerIds === []) {
+            return [];
+        }
+        $month = 'COALESCE(fund_transactions.for_month, fund_transactions.transacted_on)';
+
+        return FundTransaction::query()
+            ->where('type', FundTransaction::IN)
+            ->whereIn('fund_provider_id', $providerIds)
+            ->whereRaw("{$month} >= ?", [$from->toDateString()])
+            ->whereRaw("{$month} <= ?", [$to->copy()->endOfMonth()->toDateString()])
+            ->groupBy('fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM')"))
+            ->get(['fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM') as month"), DB::raw('SUM(amount) as amount')])
+            ->mapWithKeys(fn ($r) => [$r->fund_provider_id.'|'.$r->fund_id.'|'.$r->month => (float) $r->amount])
+            ->all();
+    }
+
+    /** One sheet: the unpaid months, then a total per currency. */
+    public function excel(array $report): string
+    {
+        $tenant = $this->context->getOrFail();
+        $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
+
+        $options = new Options;
+        foreach ([6, 10, 12, 28, 14, 24, 8, 12, 12, 12, 14] as $i => $width) {
+            $options->setColumnWidth($width, $i + 1);
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'fundunpaid');
+        $writer = new Writer($options);
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Unpaid duty');
+        $bold = (new Style)->setFontBold();
+        $head = (new Style)->setFontBold()->setBackgroundColor('F3F4F6');
+
+        $writer->addRow(Row::fromValues([$tenant->name], (new Style)->setFontBold()->setFontSize(14)));
+        $writer->addRow(Row::fromValues([__('fund_report.unpaid_duty_title').' ('.$label($report['from_month']).' – '.$label($report['to_month']).')'], $bold));
+        $writer->addRow(Row::fromValues([]));
+        $writer->addRow(Row::fromValues([
+            __('fund_report.no'), __('fund_report.month'), __('fund_report.code'), __('fund_report.provided_by'), __('fund_report.phone'),
+            __('fund_report.fund'), __('fund_report.currency'), __('fund_report.due'), __('fund_report.given'), __('fund_report.owes'), __('fund_report.status'),
+        ], $head));
+
+        foreach ($report['rows'] as $i => $row) {
+            $writer->addRow(Row::fromValues([
+                $i + 1, $label($row['month']), $row['code'] ?? '', $row['name'], $row['phone'] ?? '',
+                $row['fund_name'], $row['currency'], $row['due'], $row['given'] ?: null, $row['owes'],
+                __('fund_report.status_'.$row['status']),
+            ]));
+        }
+
+        $writer->addRow(Row::fromValues([]));
+        foreach ($report['totals'] as $total) {
+            $writer->addRow(Row::fromValues([
+                '', '', '', __('fund_report.total'), '', '', $total['currency'], '', '', $total['owes'], '',
+            ], $head));
+        }
+
+        $writer->close();
+        $bytes = (string) file_get_contents($path);
+        @unlink($path);
+
+        return $bytes;
+    }
+}

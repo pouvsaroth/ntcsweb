@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Fund;
+
+use App\Models\FundProvider;
+use App\Models\FundProviderDuty;
+use App\Models\LookupCategory;
+use App\Models\LookupValue;
+use App\Support\Authorization\Permissions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\HasAcademicAdmin;
+use Tests\Concerns\HasChartOfAccounts;
+use Tests\TestCase;
+
+/**
+ * Fund > Reports > Unpaid duty: one row per duty provider per month they
+ * did not fully give to the duty's fund, up to this month.
+ */
+class FundUnpaidDutyTest extends TestCase
+{
+    use HasAcademicAdmin, HasChartOfAccounts, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAsAdminWithPermissions([Permissions::FUNDS_VIEW, Permissions::FUNDS_CREATE]);
+        $this->setUpChartOfAccounts();
+        $category = LookupCategory::query()->create(['code' => 'FUND_TYPE', 'name' => 'Fund Type']);
+        LookupValue::query()->create(['lookup_category_id' => $category->id, 'code' => 'WELFARE', 'sort_order' => 0]);
+    }
+
+    private function fund(string $name): array
+    {
+        return $this->postJson('/api/v1/funds', [
+            'name' => $name, 'fund_type' => 'WELFARE', 'currency' => 'USD', 'opened_on' => now()->subYear()->toDateString(),
+        ])->assertCreated()->json('data');
+    }
+
+    private function moneyIn(int $fundId, int $providerId, float $amount, string $forMonth): TestResponse
+    {
+        return $this->postJson("/api/v1/funds/{$fundId}/entries", [
+            'type' => 'in', 'amount' => $amount, 'transacted_on' => now()->toDateString(), 'for_month' => $forMonth,
+            'cash_account_id' => $this->cashAccount->id, 'fund_provider_id' => $providerId,
+        ])->assertCreated();
+    }
+
+    public function test_it_lists_each_month_a_duty_provider_did_not_fully_give(): void
+    {
+        $welfare = $this->fund('Welfare');
+        $building = $this->fund('Building');
+        $sok = FundProvider::factory()->create(['name' => 'Sok', 'phone' => '012111222']);
+        $quiet = FundProvider::factory()->create(['name' => 'Quiet']);
+        [$m3, $m2, $m1, $m0] = [now()->subMonths(3)->format('Y-m'), now()->subMonths(2)->format('Y-m'), now()->subMonth()->format('Y-m'), now()->format('Y-m')];
+
+        FundProviderDuty::query()->create(['fund_provider_id' => $sok->id, 'fund_id' => $welfare['id'], 'amount' => 10, 'from_month' => "{$m2}-01"]);
+        FundProviderDuty::query()->create(['fund_provider_id' => $quiet->id, 'fund_id' => $welfare['id'], 'amount' => 5, 'from_month' => "{$m0}-01"]);
+        // Paid in full, paid in part, and paid to another fund (doesn't count).
+        $this->moneyIn($welfare['id'], $sok->id, 10, $m2);
+        $this->moneyIn($welfare['id'], $sok->id, 4, $m1);
+        $this->moneyIn($building['id'], $sok->id, 10, $m0);
+
+        $data = $this->getJson('/api/v1/fund-reports/unpaid-duty')->assertOk()->json('data');
+
+        // Starts at the first duty's month, ends this month.
+        $this->assertSame([$m2, $m0], [$data['from_month'], $data['to_month']]);
+        $this->assertSame(
+            [[$m1, 'Sok', 'partly_paid', 10.0, 4.0, 6.0], [$m0, 'Quiet', 'unpaid', 5.0, 0.0, 5.0], [$m0, 'Sok', 'unpaid', 10.0, 0.0, 10.0]],
+            array_map(fn ($r) => [$r['month'], $r['name'], $r['status'], (float) $r['due'], (float) $r['given'], (float) $r['owes']], $data['rows']),
+        );
+        $this->assertSame('Welfare', $data['rows'][0]['fund_name']);
+        $this->assertSame('012111222', $data['rows'][0]['phone']);
+        $this->assertEquals(['currency' => 'USD', 'owes' => 21, 'rows' => 3, 'providers' => 2], $data['totals'][0]);
+
+        // A later month is never owed yet; an earlier from month has no duty.
+        $next = now()->addMonth()->format('Y-m');
+        $this->assertSame($m0, $this->getJson("/api/v1/fund-reports/unpaid-duty?from_month={$m3}&to_month={$next}")->json('data.to_month'));
+        $this->assertCount(3, $this->getJson("/api/v1/fund-reports/unpaid-duty?from_month={$m3}&to_month={$next}")->json('data.rows'));
+
+        // Filters.
+        $this->assertSame(['Quiet'], array_column($this->getJson("/api/v1/fund-reports/unpaid-duty?fund_provider_id={$quiet->id}")->json('data.rows'), 'name'));
+        $this->assertSame([], $this->getJson("/api/v1/fund-reports/unpaid-duty?fund_id={$building['id']}")->json('data.rows'));
+        $this->assertCount(1, $this->getJson("/api/v1/fund-reports/unpaid-duty?from_month={$m1}&to_month={$m1}")->json('data.rows'));
+
+        // Paying the rest clears the month.
+        $this->moneyIn($welfare['id'], $sok->id, 6, $m1);
+        $this->assertCount(2, $this->getJson('/api/v1/fund-reports/unpaid-duty')->json('data.rows'));
+
+        $this->get('/api/v1/fund-reports/unpaid-duty/excel')->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    public function test_it_needs_funds_view(): void
+    {
+        $this->actingAsAdminWithPermissions([]);
+
+        $this->getJson('/api/v1/fund-reports/unpaid-duty')->assertForbidden();
+        $this->get('/api/v1/fund-reports/unpaid-duty/excel')->assertForbidden();
+    }
+}

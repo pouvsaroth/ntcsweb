@@ -160,6 +160,7 @@ final class TabVisibility
         'hide-tab.fund-reports.summary' => 'Fund Reports > Summary',
         'hide-tab.fund-reports.money-in-out' => 'Fund Reports > Money in & out',
         'hide-tab.fund-reports.providers-by-month' => 'Fund Reports > Providers by month',
+        'hide-tab.fund-reports.unpaid-duty' => 'Fund Reports > Unpaid duty',
         'hide-tab.party.commune-members.summary' => 'Candidates & Agents > Summary',
         'hide-tab.party.commune-members.candidates' => 'Candidates & Agents > Candidates',
         'hide-tab.party.commune-members.agents' => 'Candidates & Agents > Agents',

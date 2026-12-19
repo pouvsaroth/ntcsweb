@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\Admin\FundProviderDutyController;
 use App\Http\Controllers\Api\V1\Admin\FundTypeController;
 use App\Http\Controllers\Api\V1\Admin\FundReportController;
 use App\Http\Controllers\Api\V1\Admin\FundProvidersByMonthController;
+use App\Http\Controllers\Api\V1\Admin\FundUnpaidDutyController;
 use App\Models\PartyPaper;
 use App\Support\Staff\StaffRecordKinds;
 use App\Http\Controllers\Api\V1\Admin\AcademicProgramController;
@@ -1113,6 +1114,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Fund > Providers by month: money in per provider / staff member, one column per month.
         Route::get('fund-reports/providers-by-month', [FundProvidersByMonthController::class, 'index'])->name('fund-reports.providers-by-month');
         Route::get('fund-reports/providers-by-month/excel', [FundProvidersByMonthController::class, 'excel'])->name('fund-reports.providers-by-month.excel');
+        Route::get('fund-reports/unpaid-duty', [FundUnpaidDutyController::class, 'index'])->name('fund-reports.unpaid-duty');
+        Route::get('fund-reports/unpaid-duty/excel', [FundUnpaidDutyController::class, 'excel'])->name('fund-reports.unpaid-duty.excel');
         Route::apiResource('funds', FundController::class);
         // Fund > Providers: the people who give money to the funds.
         // Add from staff: working staff who are not a provider yet (before the resource, so it isn't read as an id).
