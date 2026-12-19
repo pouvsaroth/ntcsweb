@@ -20,4 +20,13 @@ return [
     'status_unpaid' => 'Unpaid',
     'status_partly_paid' => 'Partly paid',
     'status_paid' => 'Paid',
+    'fund_type' => 'Fund type',
+    'period' => 'Period',
+    'provider_total' => 'Total',
+    'months' => ':count month(s)',
+    'providers' => ':count provider(s)',
+    'grand_total' => 'Total still owed',
+    'none' => 'Everyone has paid for this period.',
+    'generated' => 'Printed',
+    'from_start' => 'Each duty is counted from its own start month.',
 ];

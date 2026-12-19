@@ -142,4 +142,41 @@ class FundUnpaidDutyTest extends TestCase
         // Nothing is owed by the paid one, so totals are the same either way.
         $this->assertEquals(16, $this->getJson($url.'&include_paid=1')->json('data.totals.0.owes'));
     }
+
+    public function test_the_pdf_lists_who_has_not_paid_by_name_then_month_from_each_duty_start(): void
+    {
+        $welfare = $this->fund('Welfare');
+        [$m2, $m1, $m0] = [now()->subMonths(2)->format('Y-m'), now()->subMonth()->format('Y-m'), now()->format('Y-m')];
+        $zed = FundProvider::factory()->create(['name' => 'Zed']);
+        $amy = FundProvider::factory()->create(['name' => 'Amy']);
+        $paid = FundProvider::factory()->create(['name' => 'Paid all']);
+        FundProviderDuty::query()->create(['fund_provider_id' => $zed->id, 'fund_id' => $welfare['id'], 'amount' => 10, 'from_month' => "{$m2}-01"]);
+        // Amy's duty starts later: her earlier months are not owed.
+        FundProviderDuty::query()->create(['fund_provider_id' => $amy->id, 'fund_id' => $welfare['id'], 'amount' => 5, 'from_month' => "{$m1}-01"]);
+        FundProviderDuty::query()->create(['fund_provider_id' => $paid->id, 'fund_id' => $welfare['id'], 'amount' => 5, 'from_month' => "{$m0}-01"]);
+        $this->moneyIn($welfare['id'], $paid->id, 5, $m0);
+        $this->moneyIn($welfare['id'], $zed->id, 10, $m1);
+
+        $report = app(\App\Services\Fund\FundUnpaidDutyReport::class);
+        $html = $report->html($report->build([]), []);
+        // The period in the heading has month labels too: look in the table only.
+        $body = substr($html, strpos($html, '<tbody>'));
+
+        // Amy first (by name), then Zed; each one's months in order; nobody who paid in full.
+        $label = fn (string $m) => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
+        $order = array_map(fn (string $text) => strpos($body, $text), ['Amy', $label($m1), 'Zed', $label($m2)]);
+        $this->assertNotContains(false, $order);
+        $sorted = $order;
+        sort($sorted);
+        $this->assertSame($sorted, $order);
+        $this->assertStringNotContainsString('Paid all', $html);
+        $this->assertSame(2, substr_count($body, '$5.00</strong>')); // Amy: two months of 5
+        $this->assertStringContainsString('$30.00', $html); // Zed 20 + Amy 10
+
+        if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
+            $response = $this->get('/api/v1/fund-reports/unpaid-duty/pdf?fund_type=WELFARE&fund_type_name=Welfare')->assertOk();
+            $response->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF-', $response->getContent());
+        }
+    }
 }

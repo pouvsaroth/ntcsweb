@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Fund;
 
+use App\Models\Fund;
+use App\Models\FundProvider;
 use App\Models\FundProviderDuty;
 use App\Models\FundTransaction;
+use App\Services\Pdf\BrowsershotRenderer;
+use App\Services\Pdf\KhmerFont;
+use App\Services\Pdf\PdfImageEncoder;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +37,10 @@ final class FundUnpaidDutyReport
     /** Only with include_paid (Money in): given in full, so not owed. */
     public const PAID = 'paid';
 
-    public function __construct(private readonly TenantContext $context) {}
+    public function __construct(
+        private readonly TenantContext $context,
+        private readonly BrowsershotRenderer $renderer,
+    ) {}
 
     /**
      * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null, include_future?: bool|string|null, include_paid?: bool|string|null}  $filters
@@ -212,5 +220,65 @@ final class FundUnpaidDutyReport
         @unlink($path);
 
         return $bytes;
+    }
+
+    /**
+     * PDF: who has not paid yet, one block per duty provider by name, their
+     * unpaid months in order (each duty counted from its own start month),
+     * a total per provider and per currency.
+     *
+     * @param  array<string, mixed>  $report  build()
+     * @param  array<string, mixed>  $filters  the filters build() was given; fund_type_name is the type's label, for the heading only
+     */
+    public function pdf(array $report, array $filters): string
+    {
+        return $this->renderer->render($this->html($report, $filters), 'A4', 10);
+    }
+
+    /**
+     * The PDF's page (pdf()), as HTML.
+     *
+     * @param  array<string, mixed>  $report
+     * @param  array<string, mixed>  $filters
+     */
+    public function html(array $report, array $filters): string
+    {
+        $tenant = $this->context->getOrFail();
+        $timezone = $tenant->timezone ?: 'Asia/Phnom_Penh';
+        $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
+
+        $rows = $report['rows'];
+        usort($rows, fn ($a, $b) => [mb_strtolower($a['name']), $a['provider_id'], $a['month'], $a['fund_name']] <=> [mb_strtolower($b['name']), $b['provider_id'], $b['month'], $b['fund_name']]);
+
+        $providers = [];
+        foreach ($rows as $row) {
+            $p = &$providers[$row['provider_id']];
+            $p ??= ['name' => $row['name'], 'code' => $row['code'], 'phone' => $row['phone'], 'rows' => [], 'totals' => []];
+            $p['rows'][] = $row;
+            $p['totals'][$row['currency']] = round(($p['totals'][$row['currency']] ?? 0) + $row['owes'], 2);
+            unset($p);
+        }
+
+        $fundId = $filters['fund_id'] ?? null;
+        $providerId = $filters['fund_provider_id'] ?? null;
+        $scope = array_values(array_filter([
+            filled($filters['fund_type_name'] ?? null) ? __('fund_report.fund_type').': '.$filters['fund_type_name'] : null,
+            filled($fundId) ? __('fund_report.fund').': '.(Fund::query()->find($fundId)?->name ?? '—') : null,
+            filled($providerId) ? __('fund_report.provided_by').': '.(FundProvider::query()->find($providerId)?->name ?? '—') : null,
+        ]));
+
+        return view('pdf.fund-unpaid-duty', [
+            'tenant' => $tenant,
+            'logoDataUri' => PdfImageEncoder::dataUri($tenant->logoPath()),
+            'khmerFontRegular' => KhmerFont::dataUri('Regular'),
+            'khmerFontBold' => KhmerFont::dataUri('Bold'),
+            'period' => $label($report['from_month']).' – '.$label($report['to_month']),
+            'scope' => $scope,
+            'providers' => array_values($providers),
+            'totals' => $report['totals'],
+            'label' => $label,
+            'money' => fn (float $v, string $currency) => $currency === 'KHR' ? number_format($v, 0).' ៛' : '$'.number_format($v, 2),
+            'generatedAt' => now($timezone)->format('d-m-Y H:i'),
+        ])->render();
     }
 }

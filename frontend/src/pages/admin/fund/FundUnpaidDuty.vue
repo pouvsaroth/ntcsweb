@@ -91,6 +91,20 @@ async function exportExcel() {
   }
 }
 
+const exportingPdf = ref(false)
+async function exportPdf() {
+  exportingPdf.value = true
+  error.value = null
+  try {
+    const typeName = fundType.value ? types.value.find((type) => type.code === fundType.value)?.name : undefined
+    await fundUnpaidDutyService.pdf(filters(), typeName)
+  } catch (e) {
+    error.value = e instanceof ApiRequestError ? e.message : t('admin.fundUnpaidDuty.exportFailed')
+  } finally {
+    exportingPdf.value = false
+  }
+}
+
 const printPage = () => window.print()
 
 const money = (amount: number, currency: 'USD' | 'KHR') => formatMoney(amount, currency)
@@ -123,6 +137,7 @@ onMounted(() => {
       <div class="col-span-2 flex flex-wrap gap-2">
         <BaseButton :loading="loading" @click="load">{{ t('admin.fundUnpaidDuty.show') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" :loading="exporting" @click="exportExcel">{{ t('admin.fundUnpaidDuty.excel') }}</BaseButton>
+        <BaseButton v-if="report" variant="outline" :loading="exportingPdf" @click="exportPdf">PDF</BaseButton>
         <BaseButton v-if="report" variant="outline" @click="printPage">{{ t('admin.fundUnpaidDuty.print') }}</BaseButton>
       </div>
     </div>

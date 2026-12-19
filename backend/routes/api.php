@@ -1119,6 +1119,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('fund-reports/providers-by-month/excel', [FundProvidersByMonthController::class, 'excel'])->name('fund-reports.providers-by-month.excel');
         Route::get('fund-reports/unpaid-duty', [FundUnpaidDutyController::class, 'index'])->name('fund-reports.unpaid-duty');
         Route::get('fund-reports/unpaid-duty/excel', [FundUnpaidDutyController::class, 'excel'])->name('fund-reports.unpaid-duty.excel');
+        Route::get('fund-reports/unpaid-duty/pdf', [FundUnpaidDutyController::class, 'pdf'])->name('fund-reports.unpaid-duty.pdf');
         Route::apiResource('funds', FundController::class);
         // Fund > Providers: the people who give money to the funds.
         // Add from staff: working staff who are not a provider yet (before the resource, so it isn't read as an id).

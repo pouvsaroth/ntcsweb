@@ -20,4 +20,13 @@ return [
     'status_unpaid' => 'មិនទាន់បង់',
     'status_partly_paid' => 'បង់មិនគ្រប់',
     'status_paid' => 'បានបង់',
+    'fund_type' => 'ប្រភេទមូលនិធិ',
+    'period' => 'រយៈពេល',
+    'provider_total' => 'សរុប',
+    'months' => ':count ខែ',
+    'providers' => 'អ្នកផ្តល់ :count នាក់',
+    'grand_total' => 'សរុបនៅជំពាក់',
+    'none' => 'គ្រប់គ្នាបានបង់សម្រាប់រយៈពេលនេះ។',
+    'generated' => 'បោះពុម្ព',
+    'from_start' => 'ភារកិច្ចនីមួយៗរាប់ចាប់ពីខែចាប់ផ្តើមរបស់វា។',
 ];
