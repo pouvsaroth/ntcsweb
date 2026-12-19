@@ -102,4 +102,20 @@ class FundUnpaidDutyTest extends TestCase
         $this->getJson('/api/v1/fund-reports/unpaid-duty')->assertForbidden();
         $this->get('/api/v1/fund-reports/unpaid-duty/excel')->assertForbidden();
     }
+
+    public function test_money_in_can_list_who_owes_for_a_month_still_to_come(): void
+    {
+        $welfare = $this->fund('Welfare');
+        $sok = FundProvider::factory()->create(['name' => 'Sok']);
+        $paid = FundProvider::factory()->create(['name' => 'Paid ahead']);
+        $next = now()->addMonth()->format('Y-m');
+        FundProviderDuty::query()->create(['fund_provider_id' => $sok->id, 'fund_id' => $welfare['id'], 'amount' => 10, 'from_month' => now()->format('Y-m').'-01']);
+        FundProviderDuty::query()->create(['fund_provider_id' => $paid->id, 'fund_id' => $welfare['id'], 'amount' => 5, 'from_month' => now()->format('Y-m').'-01']);
+        $this->moneyIn($welfare['id'], $paid->id, 5, $next);
+
+        $data = $this->getJson("/api/v1/fund-reports/unpaid-duty?fund_id={$welfare['id']}&from_month={$next}&to_month={$next}&include_future=1")->assertOk()->json('data');
+
+        $this->assertSame([$next, $next], [$data['from_month'], $data['to_month']]);
+        $this->assertSame([[$next, 'Sok', 10.0]], array_map(fn ($r) => [$r['month'], $r['name'], (float) $r['owes']], $data['rows']));
+    }
 }

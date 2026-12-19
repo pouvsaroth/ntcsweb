@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import FundCopyModal from '@/components/admin/FundCopyModal.vue'
 import FundEntryModal from '@/components/admin/FundEntryModal.vue'
+import FundMoneyInListModal from '@/components/admin/FundMoneyInListModal.vue'
 import FundFormModal from '@/components/admin/FundFormModal.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
@@ -92,12 +93,15 @@ async function load() {
 }
 
 const entryModal = ref(false)
+/** New money in opens the list (FundMoneyInListModal); money out and edits stay one row. */
+const moneyInList = ref(false)
 const entryType = ref<FundEntryType>('in')
 const editingEntry = ref<FundEntry | null>(null)
 function record(type: FundEntryType) {
   editingEntry.value = null
   entryType.value = type
-  entryModal.value = true
+  if (type === 'in') moneyInList.value = true
+  else entryModal.value = true
 }
 function editEntry(entry: FundEntry) {
   editingEntry.value = entry
@@ -302,6 +306,7 @@ onMounted(async () => {
     </div>
 
     <FundEntryModal v-model="entryModal" :fund="fund" :type="entryType" :entry="editingEntry" @saved="load" />
+    <FundMoneyInListModal v-model="moneyInList" :fund="fund" @saved="load" />
     <FundCopyModal v-model="copyOpen" :fund="fund" :entries="picked" @saved="copied" />
     <FundFormModal v-model="editOpen" :fund="fund" @saved="load" />
   </div>

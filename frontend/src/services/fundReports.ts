@@ -172,6 +172,8 @@ export interface FundUnpaidDutyFilters {
   fund_type?: string
   fund_id?: string
   fund_provider_id?: string
+  /** '1': a month still to come can be listed (Money in). */
+  include_future?: string
 }
 
 export const fundUnpaidDutyService = {

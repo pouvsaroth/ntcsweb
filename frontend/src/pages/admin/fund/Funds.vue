@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import FundEntryModal from '@/components/admin/FundEntryModal.vue'
+import FundMoneyInListModal from '@/components/admin/FundMoneyInListModal.vue'
 import FundFormModal from '@/components/admin/FundFormModal.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
@@ -75,13 +76,16 @@ const columns = computed(() => [
 
 const formOpen = ref(false)
 const entryModal = ref(false)
+/** New money in opens the list (FundMoneyInListModal); money out and edits stay one row. */
+const moneyInList = ref(false)
 const entryType = ref<FundEntryType>('in')
 const entryFund = ref<Fund | null>(null)
 
 function record(row: Fund, type: FundEntryType) {
   entryFund.value = row
   entryType.value = type
-  entryModal.value = true
+  if (type === 'in') moneyInList.value = true
+  else entryModal.value = true
 }
 
 function statement(row: Fund) {
@@ -203,5 +207,6 @@ onMounted(() => {
 
     <FundFormModal v-model="formOpen" :fund="null" @saved="(fund) => router.push(`/admin/funds/${fund.id}`)" />
     <FundEntryModal v-model="entryModal" :fund="entryFund" :type="entryType" @saved="refresh" />
+    <FundMoneyInListModal v-model="moneyInList" :fund="entryFund" @saved="refresh" />
   </div>
 </template>

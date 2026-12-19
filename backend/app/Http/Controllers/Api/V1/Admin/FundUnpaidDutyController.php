@@ -41,6 +41,8 @@ final class FundUnpaidDutyController extends Controller
             'fund_type' => ['nullable', 'string', 'max:50'],
             'fund_id' => ['nullable', 'integer'],
             'fund_provider_id' => ['nullable', 'integer'],
+            // Money in: a month still to come can be listed too.
+            'include_future' => ['nullable', 'boolean'],
         ]);
     }
 }

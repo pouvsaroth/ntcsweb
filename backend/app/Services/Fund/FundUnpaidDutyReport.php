@@ -32,7 +32,7 @@ final class FundUnpaidDutyReport
     public function __construct(private readonly TenantContext $context) {}
 
     /**
-     * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null}  $filters
+     * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null, include_future?: bool|string|null}  $filters
      *                                                                                                                                                                    from_month defaults to the first duty's month; to_month to this month (never later). fund_type: a FUND_TYPE code.
      * @return array{from_month: string, to_month: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
      */
@@ -50,8 +50,10 @@ final class FundUnpaidDutyReport
             ->get();
 
         $to = filled($filters['to_month'] ?? null) ? Carbon::createFromFormat('Y-m-d', $filters['to_month'].'-01')->startOfMonth() : $current->copy();
-        if ($to->gt($current)) {
-            $to = $current->copy(); // later months are not owed yet
+        // Later months are not owed yet — unless asked for, as Money in does
+        // when it lists who still owes for a month paid in advance.
+        if ($to->gt($current) && empty($filters['include_future'])) {
+            $to = $current->copy();
         }
         $firstDuty = $duties->min(fn (FundProviderDuty $d) => $d->from_month->format('Y-m'));
         $from = Carbon::createFromFormat('Y-m-d', ($filters['from_month'] ?? null ?: $firstDuty ?? $to->format('Y-m')).'-01')->startOfMonth();
