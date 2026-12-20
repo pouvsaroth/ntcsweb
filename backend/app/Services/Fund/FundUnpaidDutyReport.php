@@ -13,6 +13,7 @@ use App\Services\Pdf\KhmerFont;
 use App\Services\Pdf\PdfImageEncoder;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
@@ -59,15 +60,7 @@ final class FundUnpaidDutyReport
     public function build(array $filters): array
     {
         $current = Carbon::now($this->context->get()?->timezone ?: 'Asia/Phnom_Penh')->startOfMonth();
-        $fundId = isset($filters['fund_id']) && $filters['fund_id'] !== '' ? (int) $filters['fund_id'] : null;
-        $providerId = isset($filters['fund_provider_id']) && $filters['fund_provider_id'] !== '' ? (int) $filters['fund_provider_id'] : null;
-
-        $duties = FundProviderDuty::query()
-            ->with(['fund:id,name,currency', 'provider:id,code,name,phone'])
-            ->when($fundId, fn ($q, $id) => $q->where('fund_id', $id))
-            ->when($filters['fund_type'] ?? null, fn ($q, $type) => $q->whereHas('fund', fn ($f) => $f->where('fund_type', $type)))
-            ->when($providerId, fn ($q, $id) => $q->where('fund_provider_id', $id))
-            ->get();
+        $duties = $this->duties($filters);
 
         $to = filled($filters['to_month'] ?? null) ? Carbon::createFromFormat('Y-m-d', $filters['to_month'].'-01')->startOfMonth() : $current->copy();
         // Later months are not owed yet — unless asked for, as Money in does
@@ -166,6 +159,86 @@ final class FundUnpaidDutyReport
      * @param  list<int>  $providerIds
      * @return array<string, array{amount: float, zeros: int}> 'provider|fund|YYYY-MM' => given
      */
+    /** The duties the filters pick (fund, fund type, provider). */
+    private function duties(array $filters): Collection
+    {
+        $fundId = filled($filters['fund_id'] ?? null) ? (int) $filters['fund_id'] : null;
+        $providerId = filled($filters['fund_provider_id'] ?? null) ? (int) $filters['fund_provider_id'] : null;
+
+        return FundProviderDuty::query()
+            ->with(['fund:id,name,currency', 'provider:id,code,name,phone'])
+            ->when($fundId, fn ($q, $id) => $q->where('fund_id', $id))
+            ->when($filters['fund_type'] ?? null, fn ($q, $type) => $q->whereHas('fund', fn ($f) => $f->where('fund_type', $type)))
+            ->when($providerId, fn ($q, $id) => $q->where('fund_provider_id', $id))
+            ->get();
+    }
+
+    /**
+     * Money in to the report's funds that no duty month in it counts, each
+     * with why, so that what the duty months were given plus these equals
+     * all the money in of those funds (Fund > Funds). With a provider
+     * filter, only that provider's money in.
+     *
+     * @param  array<string, mixed>  $report  build()
+     * @return array{rows: list<array<string, mixed>>, totals: list<array{currency: string, counted: float, not_counted: float, all: float}>}
+     */
+    public function notCounted(array $report, array $filters): array
+    {
+        $duties = $this->duties($filters);
+        $providerId = filled($filters['fund_provider_id'] ?? null) ? (int) $filters['fund_provider_id'] : null;
+        $byGiver = $duties->groupBy(fn (FundProviderDuty $d) => $d->fund_provider_id.'|'.$d->fund_id);
+        [$from, $to] = [$report['from_month'], $report['to_month']];
+
+        $entries = FundTransaction::query()
+            ->with(['fund:id,name,currency', 'provider:id,code,name', 'staff:id,first_name,last_name'])
+            ->where('type', FundTransaction::IN)
+            ->where('amount', '>', 0)
+            ->whereIn('fund_id', $duties->pluck('fund_id')->unique()->all() ?: [0])
+            ->when($providerId, fn ($q, $id) => $q->where('fund_provider_id', $id))
+            ->orderBy('transacted_on')->orderBy('id')
+            ->get();
+
+        $rows = [];
+        $totals = [];
+        foreach ($entries as $entry) {
+            $currency = (string) $entry->fund?->currency;
+            $amount = (float) $entry->amount;
+            $totals[$currency] ??= ['currency' => $currency, 'counted' => 0.0, 'not_counted' => 0.0, 'all' => 0.0];
+            $totals[$currency]['all'] = round($totals[$currency]['all'] + $amount, 2);
+
+            $month = ($entry->for_month ?? $entry->transacted_on)->format('Y-m');
+            $mine = $entry->fund_provider_id ? ($byGiver[$entry->fund_provider_id.'|'.$entry->fund_id] ?? collect()) : collect();
+            $reason = match (true) {
+                $entry->fund_provider_id === null => 'no_provider',
+                $mine->isEmpty() => 'no_duty',
+                $month > $to => 'after_period',
+                $month < $from => 'before_period',
+                $mine->contains(fn (FundProviderDuty $d) => $d->covers($month)) => null,
+                $mine->every(fn (FundProviderDuty $d) => $month < $d->from_month->format('Y-m')) => 'before_duty',
+                default => 'after_duty',
+            };
+            if ($reason === null) {
+                $totals[$currency]['counted'] = round($totals[$currency]['counted'] + $amount, 2);
+
+                continue;
+            }
+            $totals[$currency]['not_counted'] = round($totals[$currency]['not_counted'] + $amount, 2);
+            $rows[] = [
+                'date' => $entry->transacted_on->toDateString(),
+                'month' => $month,
+                'fund_name' => $entry->fund?->name,
+                'currency' => $currency,
+                'giver' => $entry->provider?->name ?? $entry->staff?->fullName() ?? ($entry->party ?: '—'),
+                'remark' => $entry->remark,
+                'amount' => $amount,
+                'reason' => $reason,
+            ];
+        }
+        uksort($totals, fn ($a, $b) => ($a === 'USD' ? 0 : 1) <=> ($b === 'USD' ? 0 : 1) ?: strcmp($a, $b));
+
+        return ['rows' => $rows, 'totals' => array_values($totals)];
+    }
+
     private function given(array $providerIds, Carbon $from, Carbon $to): array
     {
         if ($providerIds === []) {
@@ -316,6 +389,8 @@ final class FundUnpaidDutyReport
             'providers' => array_values($providers),
             'totals' => array_values($totals),
             'show' => $show,
+            // Paid & unpaid: the money in no duty month counts, so the totals add up to the fund's money in.
+            'notCounted' => $show === self::SHOW_ALL ? $this->notCounted($report, $filters) : null,
             'sums' => $sums,
             'date' => fn (?string $iso) => $iso ? Carbon::parse($iso)->format('d-m-Y') : '',
             'label' => $label,

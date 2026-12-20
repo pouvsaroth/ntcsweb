@@ -218,6 +218,30 @@ class FundUnpaidDutyTest extends TestCase
         $this->assertStringContainsString('$29.00', $all); // total paid: 10 + 10 + 7 + 2
         $this->assertStringContainsString('$3.00', $all); // total still owed: 5 - 2
 
+        // Money in that no duty month counts is listed after, with why, so the totals add up.
+        $stranger = FundProvider::factory()->create(['name' => 'No duty giver']);
+        $this->moneyIn($welfare['id'], $stranger->id, 4, $m0);
+        $this->moneyIn($welfare['id'], $amy->id, 7, now()->addMonth()->format('Y-m')); // paid ahead
+        $this->moneyIn($welfare['id'], $amy->id, 1, $m1); // before her duty starts
+        $this->postJson("/api/v1/funds/{$welfare['id']}/entries", [
+            'type' => 'in', 'amount' => 8, 'transacted_on' => now()->toDateString(), 'for_month' => $m0,
+            'cash_account_id' => $this->cashAccount->id, 'party' => 'A visitor',
+        ])->assertCreated();
+
+        $built = $report->build(['include_paid' => true]);
+        $not = $report->notCounted($built, []);
+        $this->assertEqualsCanonicalizing(
+            [['No duty giver', 'no_duty', 4.0], ['Amy', 'after_period', 7.0], ['Amy', 'before_duty', 1.0], ['A visitor', 'no_provider', 8.0]],
+            array_map(fn (array $r) => [$r['giver'], $r['reason'], $r['amount']], $not['rows']),
+        );
+        $this->assertEquals([['currency' => 'USD', 'counted' => 29.0, 'not_counted' => 20.0, 'all' => 49.0]], $not['totals']);
+        $all = $report->html($built, [], FundUnpaidDutyReport::SHOW_ALL);
+        $this->assertStringContainsString(__('fund_report.not_counted_title'), $all);
+        $this->assertStringContainsString('A visitor', $all);
+        $this->assertStringContainsString('$49.00', $all);
+        // Only the Paid & unpaid PDF has it.
+        $this->assertStringNotContainsString(__('fund_report.not_counted_title'), $report->html($built, [], FundUnpaidDutyReport::SHOW_PAID));
+
         if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
             foreach (['paid', 'all'] as $show) {
                 $response = $this->get("/api/v1/fund-reports/unpaid-duty/pdf?show={$show}")->assertOk();

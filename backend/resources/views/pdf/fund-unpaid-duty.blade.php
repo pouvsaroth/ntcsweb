@@ -27,6 +27,7 @@
     table.grid td.c { text-align: center; white-space: nowrap; }
     table.grid tr.who td { background: #eef2ff; font-weight: bold; }
     table.grid tr.who .meta { font-weight: normal; color: #4b5563; }
+    .meta { color: #6b7280; }
     table.grid tr.sum td { background: #f9fafb; font-weight: bold; }
     .partly_paid { color: #b45309; }
     .paid { color: #15803d; }
@@ -34,6 +35,12 @@
     .grand { margin-top: 10px; width: 50%; margin-left: auto; border-collapse: collapse; }
     .grand td { border: 1px solid #d1d5db; padding: 5px 8px; font-weight: bold; }
     .grand td.n { text-align: right; }
+    h3 { font-size: 12px; margin: 16px 0 2px; page-break-after: avoid; }
+    .reconcile { margin-top: 8px; width: 70%; margin-left: auto; border-collapse: collapse; page-break-inside: avoid; }
+    .reconcile th, .reconcile td { border: 1px solid #d1d5db; padding: 4px 8px; }
+    .reconcile th { background: #f3f4f6; }
+    .reconcile td.n { text-align: right; white-space: nowrap; }
+    .reconcile tr.all td { font-weight: bold; }
     .empty { margin: 16px 0; text-align: center; color: #6b7280; }
     .foot { margin-top: 6px; color: #6b7280; font-size: 9px; }
 </style>
@@ -123,6 +130,60 @@
                     </tr>
                 @endif
             @endforeach
+        </table>
+    @endif
+
+    @if ($notCounted !== null)
+        <h3>{{ __('fund_report.not_counted_title') }}</h3>
+        <p class="note">{{ __('fund_report.not_counted_note') }}</p>
+        @if (count($notCounted['rows']) === 0)
+            <p class="note">{{ __('fund_report.not_counted_none') }}</p>
+        @else
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th>{{ __('fund_report.no') }}</th>
+                        <th>{{ __('fund_report.date') }}</th>
+                        <th>{{ __('fund_report.month') }}</th>
+                        <th>{{ __('fund_report.fund') }}</th>
+                        <th>{{ __('fund_report.provided_by') }}</th>
+                        <th>{{ __('fund_report.amount') }}</th>
+                        <th>{{ __('fund_report.reason') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($notCounted['rows'] as $row)
+                        <tr>
+                            <td class="c">{{ $loop->iteration }}</td>
+                            <td class="c">{{ $date($row['date']) }}</td>
+                            <td class="c">{{ $label($row['month']) }}</td>
+                            <td>{{ $row['fund_name'] }}</td>
+                            <td>{{ $row['giver'] }}@if ($row['remark'])<span class="meta"> · {{ $row['remark'] }}</span>@endif</td>
+                            <td class="n"><strong>{{ $money($row['amount'], $row['currency']) }}</strong></td>
+                            <td>{{ __('fund_report.reasons.'.$row['reason']) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <table class="reconcile">
+            <tr>
+                <th></th>
+                @foreach ($notCounted['totals'] as $t)<th>{{ $t['currency'] }}</th>@endforeach
+            </tr>
+            <tr>
+                <td>{{ __('fund_report.counted_in_duty') }}</td>
+                @foreach ($notCounted['totals'] as $t)<td class="n paid">{{ $money($t['counted'], $t['currency']) }}</td>@endforeach
+            </tr>
+            <tr>
+                <td>+ {{ __('fund_report.not_counted_total') }}</td>
+                @foreach ($notCounted['totals'] as $t)<td class="n">{{ $money($t['not_counted'], $t['currency']) }}</td>@endforeach
+            </tr>
+            <tr class="all">
+                <td>= {{ __('fund_report.all_money_in') }}</td>
+                @foreach ($notCounted['totals'] as $t)<td class="n">{{ $money($t['all'], $t['currency']) }}</td>@endforeach
+            </tr>
         </table>
     @endif
 
