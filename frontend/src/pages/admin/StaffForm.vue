@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import StaffEducationTab from '@/components/admin/StaffEducationTab.vue'
+import StaffPositionTab from '@/components/admin/StaffPositionTab.vue'
 import StaffDocumentsTab from '@/components/admin/StaffDocumentsTab.vue'
 import StaffRecordsTab from '@/components/admin/StaffRecordsTab.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
@@ -37,7 +38,7 @@ const ownOnly = computed(() => auth.can('staff.update-own') && !auth.isSuperAdmi
 // the list tabs (StaffRecordsTab, see recordTabs) and Documents
 // (StaffDocumentsTab) are saved row by row.
 // Purely client-side; switching tabs never touches the router or loses form data.
-type TabKey = 'current-info' | 'emergency-contacts' | 'education' | 'family-members' | 'languages' | 'job-experience' | 'other-skills' | 'documents'
+type TabKey = 'current-info' | 'position-history' | 'emergency-contacts' | 'education' | 'family-members' | 'languages' | 'job-experience' | 'other-skills' | 'documents'
 
 // The tabs drawn by StaffRecordsTab, by tab key.
 const recordTabs: Partial<Record<TabKey, StaffRecordKind>> = {
@@ -50,6 +51,7 @@ const recordTabs: Partial<Record<TabKey, StaffRecordKind>> = {
 
 const tabs: { key: TabKey; labelKey: string }[] = [
   { key: 'current-info', labelKey: 'admin.staff.tabCurrentInfo' },
+  { key: 'position-history', labelKey: 'admin.staff.tabPositionHistory' },
   { key: 'emergency-contacts', labelKey: 'admin.staff.tabEmergencyContacts' },
   { key: 'education', labelKey: 'admin.staff.tabEducation' },
   { key: 'family-members', labelKey: 'admin.staff.tabFamilyMembers' },
@@ -171,6 +173,12 @@ const loginTouched = ref(false)
 function setPosition(value: string) {
   form.position_id = value ? Number(value) : null
   if (!isEditing.value && !loginTouched.value) form.create_login = !positions.value.find((p) => p.id === form.position_id)?.party_role
+}
+
+/** A new position from Position history: Current Info shows it too, so saving that form never puts the old one back. */
+function onPositionChanged(position: { id: number; name: string }): void {
+  if (!positions.value.some((p) => p.id === position.id)) positions.value = [...positions.value, position as Position]
+  form.position_id = position.id
 }
 
 const positionOptions = computed(() => positions.value.map((position) => ({ value: String(position.id), label: position.name })))
@@ -531,6 +539,7 @@ onMounted(load)
       </div>
 
       <StaffEducationTab v-if="activeTab === 'education'" :staff-id="staffId" />
+      <StaffPositionTab v-else-if="activeTab === 'position-history'" :staff-id="staffId" @changed="onPositionChanged" />
       <StaffDocumentsTab v-else-if="activeTab === 'documents'" :staff-id="staffId" />
       <StaffRecordsTab v-else-if="recordTabs[activeTab]" :key="activeTab" :staff-id="staffId" :config="recordTabs[activeTab]!" />
 

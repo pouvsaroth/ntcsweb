@@ -17,8 +17,7 @@ use App\Policies\StaffPolicy;
 use App\Services\Academic\StaffIdGenerator;
 use App\Services\Auth\StaffLoginCreator;
 use App\Services\Auth\UserProvisioningService;
-use App\Support\Audit\AuditAction;
-use App\Support\Audit\AuditLogger;
+use App\Services\Staff\StaffPositionService;
 use App\Support\Query\ApiQuery;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -48,7 +47,7 @@ final class StaffController extends Controller
         private readonly UserProvisioningService $provisioning,
         private readonly StaffLoginCreator $logins,
         private readonly StaffIdGenerator $staffIdGenerator,
-        private readonly AuditLogger $audit,
+        private readonly StaffPositionService $positions,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -134,9 +133,9 @@ final class StaffController extends Controller
     }
 
     /**
-     * A Position change re-syncs the linked user's role: the old position's
-     * role is detached and the new one attached — never a blanket
-     * `sync()`, so any other role the user separately holds is left alone.
+     * A Position change here (a quick edit) is recorded in Position history
+     * from today and re-syncs the linked user's role (StaffPositionService);
+     * the dated change is StaffPositionHistoryController::store().
      */
     public function update(UpdateStaffRequest $request, Staff $staff): JsonResponse
     {
@@ -173,25 +172,9 @@ final class StaffController extends Controller
             $positionChanged = $request->safe()->has('position_id')
                 && (int) $request->validated('position_id') !== $previousPositionId;
 
-            if ($positionChanged && $staff->user_id !== null) {
-                $oldRole = Position::query()->with('role')->find($previousPositionId)?->role;
-                $newRole = Position::query()->with('role')->find($staff->position_id)?->role;
-
-                if ($oldRole !== null && $newRole !== null && $oldRole->isNot($newRole)) {
-                    $staff->user->detachRoles($oldRole);
-                    $staff->user->attachRoles($newRole);
-
-                    // A relationship change, invisible to Auditable's column
-                    // diffing — the one place this needs an explicit call.
-                    $this->audit->log(
-                        AuditAction::ROLE_CHANGE,
-                        'Users',
-                        $staff->user,
-                        old: ['role' => $oldRole->name],
-                        new: ['role' => $newRole->name],
-                        description: "Changed user role from {$oldRole->name} to {$newRole->name}",
-                    );
-                }
+            if ($positionChanged) {
+                $this->positions->record($staff, $staff->position_id, $this->today(), null, $request->user()?->getKey());
+                $this->positions->syncRole($staff, $previousPositionId);
             }
 
             return $createsLogin ? $this->logins->create($staff->unsetRelation('position')) : null;
@@ -262,6 +245,12 @@ final class StaffController extends Controller
         $staff->delete();
 
         return ApiResponse::noContent();
+    }
+
+    /** Today in the school's time zone. */
+    private function today(): string
+    {
+        return now($this->context->getOrFail()->timezone ?: 'Asia/Phnom_Penh')->toDateString();
     }
 
     private function storeFile(StoreStaffRequest|UpdateStaffRequest $request, string $field): string

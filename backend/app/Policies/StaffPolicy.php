@@ -74,4 +74,10 @@ class StaffPolicy
     {
         return ! self::ownProfileOnly($user) && $user->hasPermission(Permissions::STAFF_CHANGE_STATUS);
     }
+
+    /** A new position (Position history) — never on one's own profile: the position sets the login's role. */
+    public function changePosition(User $user, Staff $staff): bool
+    {
+        return ! self::ownProfileOnly($user) && $user->hasPermission(Permissions::STAFF_UPDATE);
+    }
 }

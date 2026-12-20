@@ -170,6 +170,20 @@ class Staff extends Model
 
     protected static function booted(): void
     {
+        // Every new staff member's first Position history row, from their
+        // hire date (or the day they are added) — on the model so every way
+        // of adding staff (the form, hiring, party people, demos) gets it.
+        static::created(function (self $staff) {
+            if ($staff->position_id !== null) {
+                StaffPositionHistory::query()->create([
+                    'staff_id' => $staff->getKey(),
+                    'position_id' => $staff->position_id,
+                    'start_date' => ($staff->hire_date ?? $staff->created_at ?? now())->toDateString(),
+                    'changed_by' => auth()->id(),
+                ]);
+            }
+        });
+
         // Only working staff (Active/Probation/On leave) may log in — see
         // StaffLoginAccessService::CAN_LOG_IN. On the
         // model so every path (status menu, quick edit, create, linking a

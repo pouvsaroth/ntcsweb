@@ -174,6 +174,7 @@ use App\Http\Controllers\Api\V1\Admin\StaffRecordController;
 use App\Http\Controllers\Api\V1\Admin\StaffLoanController;
 use App\Http\Controllers\Api\V1\Admin\StaffPayComponentController;
 use App\Http\Controllers\Api\V1\Admin\StaffSalaryController;
+use App\Http\Controllers\Api\V1\Admin\StaffPositionHistoryController;
 use App\Http\Controllers\Api\V1\Admin\StaffStatusHistoryController;
 use App\Http\Controllers\Api\V1\Admin\StudentController;
 use App\Http\Controllers\Api\V1\Admin\StudyingStudentsController;
@@ -941,6 +942,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('student-cards/students', [StaffCardDesignController::class, 'students'])->name('student-cards.students');
         Route::apiResource('staff-card-designs', StaffCardDesignController::class)->parameters(['staff-card-designs' => 'design']);
         Route::post('staff/{staff}/status', [StaffController::class, 'changeStatus'])->name('staff.status.update');
+        Route::get('staff/{staff}/positions', [StaffPositionHistoryController::class, 'index'])->name('staff.positions.index');
+        Route::post('staff/{staff}/positions', [StaffPositionHistoryController::class, 'store'])->name('staff.positions.store');
         // HRM > Staff > Education (docs/hrm/staff-education.md).
         Route::get('staff/{staff}/educations', [StaffEducationController::class, 'index'])->name('staff.educations.index');
         Route::post('staff/{staff}/educations', [StaffEducationController::class, 'store'])->name('staff.educations.store');
