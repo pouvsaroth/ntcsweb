@@ -198,17 +198,31 @@ class FundUnpaidDutyTest extends TestCase
         $this->moneyIn($welfare['id'], $owing->id, 2, $m0); // partly: not in the paid list
 
         $report = app(FundUnpaidDutyReport::class);
-        $html = $report->html($report->build(['include_paid' => true]), [], true);
+        $html = $report->html($report->build(['include_paid' => true]), [], FundUnpaidDutyReport::SHOW_PAID);
         $body = substr($html, strpos($html, '<tbody>'));
 
         $this->assertStringContainsString(__('fund_report.paid_duty_title'), $html);
         $this->assertStringNotContainsString('Still owing', $html);
         $this->assertLessThan(strpos($body, 'Bob'), strpos($body, 'Amy'));
         $this->assertStringContainsString('$27.00', $html); // 10 + 10 + 7 paid
+        // Each paid month shows the day it was given.
+        $this->assertSame(3, substr_count(strstr($body, '</tbody>', true), now()->format('d-m-Y')));
+
+        // Paid and unpaid together: everyone, each month with its status, totals of both.
+        $all = $report->html($report->build(['include_paid' => true]), [], FundUnpaidDutyReport::SHOW_ALL);
+        $allBody = substr($all, strpos($all, '<tbody>'));
+        $this->assertStringContainsString(__('fund_report.all_duty_title'), $all);
+        $this->assertStringContainsString('Still owing', $allBody);
+        $this->assertStringContainsString(__('fund_report.status_partly_paid'), $allBody);
+        $this->assertSame(4, substr_count(strstr($allBody, '</tbody>', true), now()->format('d-m-Y'))); // the part payment has a date too
+        $this->assertStringContainsString('$29.00', $all); // total paid: 10 + 10 + 7 + 2
+        $this->assertStringContainsString('$3.00', $all); // total still owed: 5 - 2
 
         if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
-            $response = $this->get('/api/v1/fund-reports/unpaid-duty/pdf?paid=1')->assertOk();
-            $this->assertStringStartsWith('%PDF-', $response->getContent());
+            foreach (['paid', 'all'] as $show) {
+                $response = $this->get("/api/v1/fund-reports/unpaid-duty/pdf?show={$show}")->assertOk();
+                $this->assertStringStartsWith('%PDF-', $response->getContent());
+            }
         }
     }
 }

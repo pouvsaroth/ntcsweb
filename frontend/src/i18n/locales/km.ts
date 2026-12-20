@@ -7746,6 +7746,7 @@ const km: MessageSchema = {
       excel: 'Excel',
       pdfUnpaid: 'PDF មិនទាន់បង់',
       pdfPaid: 'PDF បានបង់',
+      pdfAll: 'PDF បានបង់ និងមិនទាន់បង់',
       print: 'បោះពុម្ព',
       period: '{from} ដល់ {to}',
       totalOwes: 'សរុបនៅជំពាក់ ({currency})',

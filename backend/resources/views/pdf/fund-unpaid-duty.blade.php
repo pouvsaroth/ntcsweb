@@ -28,7 +28,9 @@
     table.grid tr.who td { background: #eef2ff; font-weight: bold; }
     table.grid tr.who .meta { font-weight: normal; color: #4b5563; }
     table.grid tr.sum td { background: #f9fafb; font-weight: bold; }
-    .partly { color: #b45309; }
+    .partly_paid { color: #b45309; }
+    .paid { color: #15803d; }
+    .unpaid { color: #b91c1c; }
     .grand { margin-top: 10px; width: 50%; margin-left: auto; border-collapse: collapse; }
     .grand td { border: 1px solid #d1d5db; padding: 5px 8px; font-weight: bold; }
     .grand td.n { text-align: right; }
@@ -43,7 +45,7 @@
         @endif
         <div><h1>{{ $tenant->name }}</h1></div>
         <div class="title">
-            <h2>{{ $paid ? __('fund_report.paid_duty_title') : __('fund_report.unpaid_duty_title') }}</h2>
+            <h2>{{ __('fund_report.'.$show.'_duty_title') }}</h2>
             <p class="sub">{{ __('fund_report.period') }}: {{ $period }}</p>
         </div>
     </div>
@@ -54,7 +56,7 @@
     <p class="note">{{ __('fund_report.from_start') }} {{ __('fund_report.providers', ['count' => count($providers)]) }}</p>
 
     @if (count($providers) === 0)
-        <p class="empty">{{ $paid ? __('fund_report.none_paid') : __('fund_report.none') }}</p>
+        <p class="empty">{{ __('fund_report.none_'.$show) }}</p>
     @else
         <table class="grid">
             <thead>
@@ -64,6 +66,7 @@
                     <th>{{ __('fund_report.fund') }}</th>
                     <th>{{ __('fund_report.due') }}</th>
                     <th>{{ __('fund_report.given') }}</th>
+                    <th>{{ __('fund_report.paid_on') }}</th>
                     <th>{{ __('fund_report.owes') }}</th>
                     <th>{{ __('fund_report.status') }}</th>
                 </tr>
@@ -71,7 +74,7 @@
             <tbody>
                 @foreach ($providers as $p)
                     <tr class="who">
-                        <td colspan="7">
+                        <td colspan="8">
                             {{ $loop->iteration }}. {{ $p['name'] }}
                             <span class="meta">
                                 @if ($p['code']) · {{ $p['code'] }}@endif
@@ -86,16 +89,19 @@
                             <td class="c">{{ $label($row['month']) }}</td>
                             <td>{{ $row['fund_name'] }}</td>
                             <td class="n">{{ $money($row['due'], $row['currency']) }}</td>
-                            <td class="n">@if ($paid)<strong>{{ $money($row['given'], $row['currency']) }}</strong>@else{{ $row['given'] > 0 ? $money($row['given'], $row['currency']) : '' }}@endif</td>
-                            <td class="n">@unless ($paid)<strong>{{ $money($row['owes'], $row['currency']) }}</strong>@endunless</td>
-                            <td class="c {{ $row['status'] === 'partly_paid' ? 'partly' : '' }}">{{ __('fund_report.status_'.$row['status']) }}</td>
+                            <td class="n">@if ($row['given'] > 0)<strong>{{ $money($row['given'], $row['currency']) }}</strong>@endif</td>
+                            <td class="c">{{ $row['given'] > 0 ? $date($row['paid_on'] ?? null) : '' }}</td>
+                            <td class="n">@if ($row['owes'] > 0)<strong>{{ $money($row['owes'], $row['currency']) }}</strong>@endif</td>
+                            <td class="c {{ $row['status'] }}">{{ __('fund_report.status_'.$row['status']) }}</td>
                         </tr>
                     @endforeach
                     @foreach ($p['totals'] as $currency => $sum)
                         <tr class="sum">
-                            <td colspan="{{ $paid ? 4 : 5 }}" class="n">{{ __('fund_report.provider_total') }} — {{ $p['name'] }}</td>
-                            <td class="n">{{ $money($sum, $currency) }}</td>
-                            <td colspan="{{ $paid ? 2 : 1 }}"></td>
+                            <td colspan="4" class="n">{{ __('fund_report.provider_total') }} — {{ $p['name'] }}</td>
+                            <td class="n paid">@if (in_array('given', $sums)){{ $money($sum['given'], $currency) }}@endif</td>
+                            <td></td>
+                            <td class="n unpaid">@if (in_array('owes', $sums)){{ $money($sum['owes'], $currency) }}@endif</td>
+                            <td></td>
                         </tr>
                     @endforeach
                 @endforeach
@@ -104,10 +110,18 @@
 
         <table class="grand">
             @foreach ($totals as $total)
-                <tr>
-                    <td>{{ $paid ? __('fund_report.grand_total_paid') : __('fund_report.grand_total') }} ({{ $total['currency'] }})</td>
-                    <td class="n">{{ $money($total['amount'], $total['currency']) }}</td>
-                </tr>
+                @if (in_array('given', $sums))
+                    <tr>
+                        <td>{{ __('fund_report.grand_total_paid') }} ({{ $total['currency'] }})</td>
+                        <td class="n paid">{{ $money($total['given'], $total['currency']) }}</td>
+                    </tr>
+                @endif
+                @if (in_array('owes', $sums))
+                    <tr>
+                        <td>{{ __('fund_report.grand_total') }} ({{ $total['currency'] }})</td>
+                        <td class="n unpaid">{{ $money($total['owes'], $total['currency']) }}</td>
+                    </tr>
+                @endif
             @endforeach
         </table>
     @endif

@@ -7746,6 +7746,7 @@ const ja: MessageSchema = {
       excel: 'Excel',
       pdfUnpaid: '未納 PDF',
       pdfPaid: '納付済み PDF',
+      pdfAll: '納付・未納 PDF',
       print: '印刷',
       period: '{from}〜{to}',
       totalOwes: '未納合計（{currency}）',

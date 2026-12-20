@@ -10,7 +10,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import SearchableSelect from '@/components/ui/SearchableSelect.vue'
 import { fundProvidersService } from '@/services/fundProviders'
-import { fundUnpaidDutyService, type FundUnpaidDuty, type FundUnpaidDutyRow } from '@/services/fundReports'
+import { fundUnpaidDutyService, type FundDutyPdfShow, type FundUnpaidDuty, type FundUnpaidDutyRow } from '@/services/fundReports'
 import { fundsService, type Fund } from '@/services/funds'
 import { lookupsService, type LookupOption } from '@/services/lookups'
 import { useAuthStore } from '@/stores/auth'
@@ -91,14 +91,14 @@ async function exportExcel() {
   }
 }
 
-/** Which PDF is downloading: who has not paid yet, or who has paid in full. */
-const exportingPdf = ref<'unpaid' | 'paid' | null>(null)
-async function exportPdf(kind: 'unpaid' | 'paid') {
+/** Which PDF is downloading: who has not paid yet, who has paid in full, or both. */
+const exportingPdf = ref<FundDutyPdfShow | null>(null)
+async function exportPdf(kind: FundDutyPdfShow) {
   exportingPdf.value = kind
   error.value = null
   try {
     const typeName = fundType.value ? types.value.find((type) => type.code === fundType.value)?.name : undefined
-    await fundUnpaidDutyService.pdf(filters(), typeName, kind === 'paid')
+    await fundUnpaidDutyService.pdf(filters(), typeName, kind)
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : t('admin.fundUnpaidDuty.exportFailed')
   } finally {
@@ -140,6 +140,7 @@ onMounted(() => {
         <BaseButton v-if="report" variant="outline" :loading="exporting" @click="exportExcel">{{ t('admin.fundUnpaidDuty.excel') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" :loading="exportingPdf === 'unpaid'" @click="exportPdf('unpaid')">{{ t('admin.fundUnpaidDuty.pdfUnpaid') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" :loading="exportingPdf === 'paid'" @click="exportPdf('paid')">{{ t('admin.fundUnpaidDuty.pdfPaid') }}</BaseButton>
+        <BaseButton v-if="report" variant="outline" :loading="exportingPdf === 'all'" @click="exportPdf('all')">{{ t('admin.fundUnpaidDuty.pdfAll') }}</BaseButton>
         <BaseButton v-if="report" variant="outline" @click="printPage">{{ t('admin.fundUnpaidDuty.print') }}</BaseButton>
       </div>
     </div>

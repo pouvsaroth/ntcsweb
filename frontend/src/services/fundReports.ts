@@ -149,6 +149,8 @@ export interface FundUnpaidDutyRow {
   status: 'unpaid' | 'partly_paid' | 'paid'
   /** A money in of 0 is saved for this month, its amount still to fill in. */
   waiting?: boolean
+  /** The day the last money in (with an amount) for this month was given; null when nothing yet. */
+  paid_on?: string | null
 }
 
 export interface FundUnpaidDutyTotal {
@@ -181,6 +183,9 @@ export interface FundUnpaidDutyFilters {
   include_paid?: string
 }
 
+/** Which duty PDF: who still owes, who has paid in full, or both. */
+export type FundDutyPdfShow = 'unpaid' | 'paid' | 'all'
+
 export const fundUnpaidDutyService = {
   get: (filters: FundUnpaidDutyFilters) => apiGet<FundUnpaidDuty>('/fund-reports/unpaid-duty', { params: byMonthParams(filters) }),
   excel: (filters: FundUnpaidDutyFilters) =>
@@ -188,10 +193,13 @@ export const fundUnpaidDutyService = {
       `/fund-reports/unpaid-duty/excel?${new URLSearchParams(byMonthParams(filters)).toString()}`,
       `fund-unpaid-duty-${new Date().toISOString().slice(0, 10)}.xlsx`,
     ),
-  /** Who has not paid yet (or, with `paid`, who has paid in full), by name then month. `fundTypeName`: the type's label, printed in the heading. */
-  pdf: (filters: FundUnpaidDutyFilters, fundTypeName?: string, paid = false) =>
+  /**
+   * By name then month: `show` unpaid (who still owes), paid (who has paid in full) or all (both, with each month's status).
+   * Every month given money shows its paid date. `fundTypeName`: the type's label, printed in the heading.
+   */
+  pdf: (filters: FundUnpaidDutyFilters, fundTypeName?: string, show: FundDutyPdfShow = 'unpaid') =>
     apiDownload(
-      `/fund-reports/unpaid-duty/pdf?${new URLSearchParams({ ...byMonthParams(filters), ...(fundTypeName ? { fund_type_name: fundTypeName } : {}), ...(paid ? { paid: '1' } : {}) }).toString()}`,
-      `fund-${paid ? 'paid' : 'unpaid'}-duty-${new Date().toISOString().slice(0, 10)}.pdf`,
+      `/fund-reports/unpaid-duty/pdf?${new URLSearchParams({ ...byMonthParams(filters), ...(fundTypeName ? { fund_type_name: fundTypeName } : {}), show }).toString()}`,
+      `fund-${show}-duty-${new Date().toISOString().slice(0, 10)}.pdf`,
     ),
 }

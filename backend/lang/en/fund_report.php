@@ -31,5 +31,9 @@ return [
     'paid_duty_title' => 'Paid duty',
     'grand_total_paid' => 'Total paid',
     'none_paid' => 'Nobody has paid in full for this period yet.',
+    'paid_on' => 'Paid date',
+    'all_duty_title' => 'Duty paid and unpaid',
+    'none_unpaid' => 'Everyone has paid for this period.',
+    'none_all' => 'No duty in this period.',
     'from_start' => 'Each duty is counted from its own start month.',
 ];

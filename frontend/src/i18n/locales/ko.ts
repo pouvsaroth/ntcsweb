@@ -7746,6 +7746,7 @@ const ko: MessageSchema = {
       excel: 'Excel',
       pdfUnpaid: '미납 PDF',
       pdfPaid: '납부 PDF',
+      pdfAll: '납부·미납 PDF',
       print: '인쇄',
       period: '{from} ~ {to}',
       totalOwes: '미납 합계 ({currency})',

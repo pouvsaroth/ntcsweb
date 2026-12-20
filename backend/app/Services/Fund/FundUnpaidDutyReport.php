@@ -34,6 +34,15 @@ final class FundUnpaidDutyReport
 
     public const PARTLY_PAID = 'partly_paid';
 
+    /** What the PDF lists (pdf()): who still owes, who has paid in full, or both. */
+    public const SHOW_UNPAID = 'unpaid';
+
+    public const SHOW_PAID = 'paid';
+
+    public const SHOW_ALL = 'all';
+
+    public const SHOWS = [self::SHOW_UNPAID, self::SHOW_PAID, self::SHOW_ALL];
+
     /** Only with include_paid (Money in): given in full, so not owed. */
     public const PAID = 'paid';
 
@@ -44,7 +53,7 @@ final class FundUnpaidDutyReport
 
     /**
      * @param  array{from_month?: string|null, to_month?: string|null, fund_type?: string|null, fund_id?: int|string|null, fund_provider_id?: int|string|null, include_future?: bool|string|null, include_paid?: bool|string|null}  $filters
-     *                                                                                                                                                                    from_month defaults to the first duty's month; to_month to this month (never later). fund_type: a FUND_TYPE code.
+     *                                                                                                                                                                                                                                        from_month defaults to the first duty's month; to_month to this month (never later). fund_type: a FUND_TYPE code.
      * @return array{from_month: string, to_month: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
      */
     public function build(array $filters): array
@@ -116,6 +125,7 @@ final class FundUnpaidDutyReport
                     'status' => $owes <= 0.005 ? self::PAID : ($paid > 0.005 ? self::PARTLY_PAID : self::UNPAID),
                     // A money in of 0 is saved for this month, its amount still to be filled in (edit it).
                     'waiting' => ($given[$key]['zeros'] ?? 0) > 0,
+                    'paid_on' => $given[$key]['paid_on'] ?? null,
                 ];
             }
         }
@@ -169,8 +179,13 @@ final class FundUnpaidDutyReport
             ->whereRaw("{$month} >= ?", [$from->toDateString()])
             ->whereRaw("{$month} <= ?", [$to->copy()->endOfMonth()->toDateString()])
             ->groupBy('fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM')"))
-            ->get(['fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM') as month"), DB::raw('SUM(amount) as amount'), DB::raw('SUM(CASE WHEN amount = 0 THEN 1 ELSE 0 END) as zeros')])
-            ->mapWithKeys(fn ($r) => [$r->fund_provider_id.'|'.$r->fund_id.'|'.$r->month => ['amount' => (float) $r->amount, 'zeros' => (int) $r->zeros]])
+            ->get(['fund_provider_id', 'fund_id', DB::raw("to_char({$month}, 'YYYY-MM') as month"), DB::raw('SUM(amount) as amount'), DB::raw('SUM(CASE WHEN amount = 0 THEN 1 ELSE 0 END) as zeros'), DB::raw('MAX(CASE WHEN amount > 0 THEN fund_transactions.transacted_on END) as paid_on')])
+            ->mapWithKeys(fn ($r) => [$r->fund_provider_id.'|'.$r->fund_id.'|'.$r->month => [
+                'amount' => (float) $r->amount,
+                'zeros' => (int) $r->zeros,
+                // The day the last money in (with an amount) for this month was given.
+                'paid_on' => $r->paid_on ? Carbon::parse($r->paid_on)->toDateString() : null,
+            ]])
             ->all();
     }
 
@@ -229,11 +244,12 @@ final class FundUnpaidDutyReport
      *
      * @param  array<string, mixed>  $report  build()
      * @param  array<string, mixed>  $filters  the filters build() was given; fund_type_name is the type's label, for the heading only
-     * @param  bool  $paid  the other way round: who has paid in full, month by month (build() with include_paid), totals of what was given
+     * @param  string  $show  self::SHOW_UNPAID (who still owes), self::SHOW_PAID (who has paid in full, totals of what was given)
+     *                        or self::SHOW_ALL (both, each month with its status); paid and all need build() with include_paid
      */
-    public function pdf(array $report, array $filters, bool $paid = false): string
+    public function pdf(array $report, array $filters, string $show = self::SHOW_UNPAID): string
     {
-        return $this->renderer->render($this->html($report, $filters, $paid), 'A4', 10);
+        return $this->renderer->render($this->html($report, $filters, $show), 'A4', 10);
     }
 
     /**
@@ -242,14 +258,23 @@ final class FundUnpaidDutyReport
      * @param  array<string, mixed>  $report
      * @param  array<string, mixed>  $filters
      */
-    public function html(array $report, array $filters, bool $paid = false): string
+    public function html(array $report, array $filters, string $show = self::SHOW_UNPAID): string
     {
         $tenant = $this->context->getOrFail();
         $timezone = $tenant->timezone ?: 'Asia/Phnom_Penh';
         $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->format('m-Y');
 
-        $rows = array_values(array_filter($report['rows'], fn (array $row) => ($row['status'] === self::PAID) === $paid));
-        $amount = $paid ? 'given' : 'owes';
+        $rows = array_values(array_filter($report['rows'], fn (array $row) => match ($show) {
+            self::SHOW_ALL => true,
+            self::SHOW_PAID => $row['status'] === self::PAID,
+            default => $row['status'] !== self::PAID,
+        }));
+        // Which sums the PDF shows: what was given, what is still owed, or both.
+        $sums = match ($show) {
+            self::SHOW_ALL => ['given', 'owes'],
+            self::SHOW_PAID => ['given'],
+            default => ['owes'],
+        };
         usort($rows, fn ($a, $b) => [mb_strtolower($a['name']), $a['provider_id'], $a['month'], $a['fund_name']] <=> [mb_strtolower($b['name']), $b['provider_id'], $b['month'], $b['fund_name']]);
 
         $providers = [];
@@ -257,14 +282,19 @@ final class FundUnpaidDutyReport
             $p = &$providers[$row['provider_id']];
             $p ??= ['name' => $row['name'], 'code' => $row['code'], 'phone' => $row['phone'], 'rows' => [], 'totals' => []];
             $p['rows'][] = $row;
-            $p['totals'][$row['currency']] = round(($p['totals'][$row['currency']] ?? 0) + $row[$amount], 2);
+            $p['totals'][$row['currency']] ??= ['given' => 0.0, 'owes' => 0.0];
+            foreach (['given', 'owes'] as $k) {
+                $p['totals'][$row['currency']][$k] = round($p['totals'][$row['currency']][$k] + $row[$k], 2);
+            }
             unset($p);
         }
 
         $totals = [];
         foreach ($rows as $row) {
-            $totals[$row['currency']] ??= ['currency' => $row['currency'], 'amount' => 0.0];
-            $totals[$row['currency']]['amount'] = round($totals[$row['currency']]['amount'] + $row[$amount], 2);
+            $totals[$row['currency']] ??= ['currency' => $row['currency'], 'given' => 0.0, 'owes' => 0.0];
+            foreach (['given', 'owes'] as $k) {
+                $totals[$row['currency']][$k] = round($totals[$row['currency']][$k] + $row[$k], 2);
+            }
         }
         uksort($totals, fn ($a, $b) => ($a === 'USD' ? 0 : 1) <=> ($b === 'USD' ? 0 : 1) ?: strcmp($a, $b));
 
@@ -285,7 +315,9 @@ final class FundUnpaidDutyReport
             'scope' => $scope,
             'providers' => array_values($providers),
             'totals' => array_values($totals),
-            'paid' => $paid,
+            'show' => $show,
+            'sums' => $sums,
+            'date' => fn (?string $iso) => $iso ? Carbon::parse($iso)->format('d-m-Y') : '',
             'label' => $label,
             'money' => fn (float $v, string $currency) => $currency === 'KHR' ? number_format($v, 0).' ៛' : '$'.number_format($v, 2),
             'generatedAt' => now($timezone)->format('d-m-Y H:i'),

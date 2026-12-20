@@ -7745,6 +7745,7 @@ const zh: MessageSchema = {
       excel: 'Excel',
       pdfUnpaid: '未缴 PDF',
       pdfPaid: '已缴 PDF',
+      pdfAll: '已缴和未缴 PDF',
       print: '打印',
       period: '{from} 至 {to}',
       totalOwes: '未缴合计（{currency}）',

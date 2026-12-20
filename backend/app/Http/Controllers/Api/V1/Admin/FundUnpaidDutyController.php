@@ -11,6 +11,7 @@ use App\Services\Fund\FundUnpaidDutyReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 /** Fund > Reports > Unpaid duty: duty providers' months not fully given (FundUnpaidDutyReport). */
 final class FundUnpaidDutyController extends Controller
@@ -30,21 +31,24 @@ final class FundUnpaidDutyController extends Controller
         ]);
     }
 
-    /** Who has not paid yet (or, with paid=1, who has paid in full), by name then month, as a PDF (FundUnpaidDutyReport::pdf). */
+    /** By name then month, as a PDF (FundUnpaidDutyReport::pdf): show=unpaid (default) who still owes, paid who has paid in full, all both. */
     public function pdf(Request $request, FundUnpaidDutyReport $report): Response
     {
         $filters = $this->filters($request);
-        $extra = $request->validate(['fund_type_name' => ['nullable', 'string', 'max:100'], 'paid' => ['nullable', 'boolean']]);
+        $extra = $request->validate([
+            'fund_type_name' => ['nullable', 'string', 'max:100'],
+            'show' => ['nullable', Rule::in(FundUnpaidDutyReport::SHOWS)],
+        ]);
         $filters['fund_type_name'] = $extra['fund_type_name'] ?? null;
-        $paid = $request->boolean('paid');
-        if ($paid) {
+        $show = $extra['show'] ?? FundUnpaidDutyReport::SHOW_UNPAID;
+        if ($show !== FundUnpaidDutyReport::SHOW_UNPAID) {
             $filters['include_paid'] = true;
         }
-        $bytes = $report->pdf($report->build($filters), $filters, $paid);
+        $bytes = $report->pdf($report->build($filters), $filters, $show);
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="fund-'.($paid ? 'paid' : 'unpaid').'-duty-'.now()->format('Y-m-d').'.pdf"',
+            'Content-Disposition' => 'attachment; filename="fund-'.$show.'-duty-'.now()->format('Y-m-d').'.pdf"',
         ]);
     }
 

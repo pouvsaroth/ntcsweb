@@ -7750,6 +7750,7 @@ const en = {
       excel: 'Excel',
       pdfUnpaid: 'Unpaid PDF',
       pdfPaid: 'Paid PDF',
+      pdfAll: 'Paid & unpaid PDF',
       print: 'Print',
       period: '{from} to {to}',
       totalOwes: 'Total owed ({currency})',
