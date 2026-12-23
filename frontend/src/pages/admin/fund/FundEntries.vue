@@ -114,6 +114,20 @@ async function exportExcel() {
   }
 }
 
+const exportingPdf = ref(false)
+async function exportPdf() {
+  exportingPdf.value = true
+  actionError.value = null
+  try {
+    const typeName = filters.value.fund_type ? types.value.find((type) => type.code === filters.value.fund_type)?.name : undefined
+    await fundEntriesService.pdf(filters.value, search.value.trim(), typeName)
+  } catch (e) {
+    actionError.value = e instanceof ApiRequestError ? e.message : t('admin.fundEntries.exportFailed')
+  } finally {
+    exportingPdf.value = false
+  }
+}
+
 onMounted(async () => {
   setFilter('type', 'out')
   void loadTypes()
@@ -128,7 +142,10 @@ onMounted(async () => {
         <h1 class="text-xl font-semibold text-neutral-900">{{ t('adminNav.items.fundEntries') }}</h1>
         <p class="mt-1 text-sm text-neutral-500">{{ t('admin.fundEntries.subtitle') }}</p>
       </div>
-      <BaseButton variant="outline" :loading="exporting" @click="exportExcel">{{ t('admin.fundEntries.excel') }}</BaseButton>
+      <div class="flex gap-2">
+        <BaseButton variant="outline" :loading="exporting" @click="exportExcel">{{ t('admin.fundEntries.excel') }}</BaseButton>
+        <BaseButton variant="outline" :loading="exportingPdf" @click="exportPdf">PDF</BaseButton>
+      </div>
     </div>
 
     <div class="mb-3 inline-flex rounded-lg border border-neutral-200 bg-white p-0.5">

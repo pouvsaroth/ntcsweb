@@ -1113,6 +1113,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Fund > Money in & out: every entry of every fund, filtered, with totals and Excel.
         Route::get('fund-entries', [FundEntryListController::class, 'index'])->name('fund-entries.index');
         Route::get('fund-entries/excel', [FundEntryListController::class, 'excel'])->name('fund-entries.excel');
+        Route::get('fund-entries/pdf', [FundEntryListController::class, 'pdf'])->name('fund-entries.pdf');
         // "Provided by": HRM > Staff, listed with Fund > Providers.
         Route::get('funds/staff-options', [FundController::class, 'staffOptions'])->name('funds.staff-options');
         // Fund > Reports: in / out and balances for a period, by type and by fund.

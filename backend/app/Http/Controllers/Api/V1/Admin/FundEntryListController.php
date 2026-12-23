@@ -9,6 +9,7 @@ use App\Http\Resources\FundEntryResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Fund;
 use App\Models\FundTransaction;
+use App\Services\Fund\FundEntriesPdf;
 use App\Support\Billing\Money;
 use App\Support\Query\ApiQuery;
 use App\Support\Tenancy\TenantContext;
@@ -92,6 +93,35 @@ final class FundEntryListController extends Controller
         ]);
     }
 
+    /** The same rows as a PDF: the filters in the heading, each amount in USD and KHR, the totals. */
+    public function pdf(Request $request, FundEntriesPdf $pdf): Response
+    {
+        $this->authorize('viewAny', Fund::class);
+        $extra = $request->validate(['fund_type_name' => ['nullable', 'string', 'max:100']]);
+
+        $entries = $this->filtered($request)->with('fund:id,fund_no,name,currency')->limit(FundEntriesPdf::MAX_ROWS)->get()
+            ->map(fn (FundTransaction $e) => [
+                'date' => $e->transacted_on?->toDateString(),
+                'for_month' => $e->for_month?->format('Y-m'),
+                'type' => $e->type,
+                'fund_no' => $e->fund?->fund_no,
+                'fund_name' => $e->fund?->name,
+                'currency' => $e->fund?->currency,
+                'party' => $e->party,
+                'remark' => $e->remark,
+                'amount' => (float) $e->amount,
+                ...Money::fields('amount', $e->amount, $e->fund?->currency, $e->transacted_on),
+            ])->all();
+
+        $filters = $request->only(['type', 'date_from', 'date_to', 'for_month', 'fund_id', 'search']) + ['fund_type_name' => $extra['fund_type_name'] ?? null];
+        $bytes = $pdf->pdf($entries, $this->totals($this->filtered($request)), $filters);
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="fund-money-in-out-'.now()->format('Y-m-d').'.pdf"',
+        ]);
+    }
+
     /** @return Builder<FundTransaction> */
     private function filtered(Request $request): Builder
     {
@@ -122,7 +152,9 @@ final class FundEntryListController extends Controller
 
     /**
      * Money in and out of every row the filters keep, in USD and KHR (each
-     * day's amounts at that day's rate; null when a day has no rate).
+     * day's amounts at that day's rate). Each currency on its own: a KHR
+     * fund's KHR total needs no rate, so it is known even when a day has no
+     * rate and its USD total (null) is not.
      *
      * @param  Builder<FundTransaction>  $query
      * @return array<string, float|int|null>
@@ -141,19 +173,14 @@ final class FundEntryListController extends Controller
             $mine = $groups->where('type', $type);
             $usd = 0.0;
             $khr = 0.0;
-            $known = true;
             foreach ($mine as $g) {
                 $pair = Money::fields('a', $g->amount, $g->currency, $g->day);
-                if ($pair['a_usd'] === null || $pair['a_khr'] === null) {
-                    $known = false;
-                    break;
-                }
-                $usd += $pair['a_usd'];
-                $khr += $pair['a_khr'];
+                $usd = $usd === null || $pair['a_usd'] === null ? null : $usd + $pair['a_usd'];
+                $khr = $khr === null || $pair['a_khr'] === null ? null : $khr + $pair['a_khr'];
             }
             $out["{$key}_count"] = (int) $mine->sum('entries');
-            $out["{$key}_usd"] = $known ? round($usd, 2) : null;
-            $out["{$key}_khr"] = $known ? round($khr) : null;
+            $out["{$key}_usd"] = $usd === null ? null : round($usd, 2);
+            $out["{$key}_khr"] = $khr === null ? null : round($khr);
         }
 
         return $out;

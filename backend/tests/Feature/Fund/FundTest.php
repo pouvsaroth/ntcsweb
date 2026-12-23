@@ -11,6 +11,7 @@ use App\Models\FundProvider;
 use App\Models\FundTransaction;
 use App\Models\LookupCategory;
 use App\Models\LookupValue;
+use App\Services\Fund\FundEntriesPdf;
 use App\Support\Accounting\TransactionType;
 use App\Support\Authorization\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -290,6 +291,46 @@ class FundTest extends TestCase
 
         $this->get('/api/v1/fund-entries/excel?type=out')->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    public function test_with_no_exchange_rate_a_khr_funds_riel_totals_are_still_added_up(): void
+    {
+        $khr = $this->create(['name' => 'Riel fund', 'currency' => 'KHR', 'opening_amount' => 100000]);
+        $this->entry($khr['id'], 'out', 20000, null, 'Shop')->assertCreated();
+        $this->entry($khr['id'], 'out', 30000, null, 'Market')->assertCreated();
+
+        $totals = $this->getJson('/api/v1/fund-entries?type=out')->assertOk()->json('meta.totals');
+        // No rate: no dollars, but the riel are known.
+        $this->assertEquals([2, null, 50000], [$totals['out_count'], $totals['out_usd'], $totals['out_khr']]);
+    }
+
+    public function test_money_in_and_out_as_a_pdf(): void
+    {
+        CurrencyRate::factory()->create(['effective_date' => '2020-01-01', 'khr_per_usd' => 4000]);
+        $khr = $this->create(['name' => 'Scholarship fund', 'fund_type' => 'SCHOLARSHIP', 'currency' => 'KHR', 'opening_amount' => 400000]);
+        $this->entry($khr['id'], 'out', 40000, null, 'Book shop', 'Books')->assertCreated();
+
+        $list = $this->getJson('/api/v1/fund-entries?type=out')->assertOk();
+        $rows = array_map(fn (array $r) => [
+            'date' => $r['transacted_on'], 'for_month' => substr((string) $r['for_month'], 0, 7), 'type' => $r['type'],
+            'fund_no' => $r['fund']['fund_no'], 'fund_name' => $r['fund']['name'], 'currency' => $r['fund']['currency'],
+            'party' => $r['party'], 'remark' => $r['remark'], 'amount' => (float) $r['amount'],
+            'amount_usd' => $r['amount_usd'], 'amount_khr' => $r['amount_khr'],
+        ], $list->json('data'));
+        $html = app(FundEntriesPdf::class)->html($rows, $list->json('meta.totals'), ['type' => 'out', 'fund_type_name' => 'Scholarship']);
+
+        $this->assertStringContainsString('Book shop', $html);
+        $this->assertStringContainsString('40,000 ៛', $html);
+        $this->assertStringContainsString('$10.00', $html);
+        $this->assertStringContainsString(__('fund.total_out'), $html);
+        $this->assertStringNotContainsString(__('fund.total_in'), $html); // money out only
+        $this->assertStringContainsString('Scholarship', $html);
+
+        if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
+            $response = $this->get('/api/v1/fund-entries/pdf?type=out')->assertOk();
+            $response->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF-', $response->getContent());
+        }
     }
 
     public function test_list_filters_summary_and_cash_flow(): void

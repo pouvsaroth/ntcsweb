@@ -193,6 +193,12 @@ export const fundEntriesService = {
   },
   excel: (filters: Partial<FundEntryFilters>, search: string) =>
     apiDownload(`/fund-entries/excel?${new URLSearchParams(entryParams(filters, search)).toString()}`, `fund-money-in-out-${new Date().toISOString().slice(0, 10)}.xlsx`),
+  /** The same rows as a PDF. `fundTypeName`: the type's label, printed in the heading. */
+  pdf: (filters: Partial<FundEntryFilters>, search: string, fundTypeName?: string) =>
+    apiDownload(
+      `/fund-entries/pdf?${new URLSearchParams({ ...entryParams(filters, search), ...(fundTypeName ? { fund_type_name: fundTypeName } : {}) }).toString()}`,
+      `fund-money-in-out-${new Date().toISOString().slice(0, 10)}.pdf`,
+    ),
 }
 
 export const fundsService = {
