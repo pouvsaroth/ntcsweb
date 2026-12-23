@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Admin\PartyAgentController;
 use App\Http\Controllers\Api\V1\Admin\PartyAgentPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
 use App\Http\Controllers\Api\V1\Admin\PartyUnitController;
+use App\Http\Controllers\Api\V1\Admin\PartyStockController;
 use App\Http\Controllers\Api\V1\Admin\PartyUnitMemberController;
 use App\Http\Controllers\Api\V1\Admin\PartyReportController;
 use App\Http\Controllers\Api\V1\Admin\PartyLocationController;
@@ -1147,6 +1148,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('party-unit-members/branch-options', [PartyUnitMemberController::class, 'branchOptions'])->name('party-unit-members.branch-options');
         Route::apiResource('party-unit-members', PartyUnitMemberController::class)->except('show');
         Route::apiResource('party-units', PartyUnitController::class)->except('show');
+        // Political Party > Gift stock (PartyStockController).
+        Route::get('party-stock/items', [PartyStockController::class, 'items'])->name('party-stock.items.index');
+        Route::get('party-stock/items/pdf', [PartyStockController::class, 'itemsPdf'])->name('party-stock.items.pdf');
+        Route::post('party-stock/items', [PartyStockController::class, 'storeItem'])->name('party-stock.items.store');
+        Route::put('party-stock/items/{item}', [PartyStockController::class, 'updateItem'])->whereNumber('item')->name('party-stock.items.update');
+        Route::delete('party-stock/items/{item}', [PartyStockController::class, 'destroyItem'])->whereNumber('item')->name('party-stock.items.destroy');
+        Route::get('party-stock/items/{item}/card', [PartyStockController::class, 'card'])->whereNumber('item')->name('party-stock.items.card');
+        Route::get('party-stock/moves', [PartyStockController::class, 'moves'])->name('party-stock.moves.index');
+        Route::get('party-stock/moves/pdf', [PartyStockController::class, 'movesPdf'])->name('party-stock.moves.pdf');
+        Route::post('party-stock/moves', [PartyStockController::class, 'storeMove'])->name('party-stock.moves.store');
+        Route::delete('party-stock/moves/{move}', [PartyStockController::class, 'destroyMove'])->whereNumber('move')->name('party-stock.moves.destroy');
+        Route::get('party-stock/people', [PartyStockController::class, 'people'])->name('party-stock.people');
         // Political Party > Election offices: offices per election year + each commune's council seats.
         Route::get('election-offices/years', [ElectionOfficeController::class, 'years'])->name('election-offices.years');
         Route::get('election-offices/template', [ElectionOfficeController::class, 'template'])->name('election-offices.template');

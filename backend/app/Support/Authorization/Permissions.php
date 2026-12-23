@@ -935,6 +935,15 @@ final class Permissions
 
     public const PARTY_STRUCTURE_DELETE = 'party-structure.delete';
 
+    // Political Party > Gift stock: gifts kept in stock (rice, skirts ...), received and given out.
+    public const PARTY_STOCK_VIEW = 'party-stock.view';
+
+    public const PARTY_STOCK_RECEIVE = 'party-stock.receive';
+
+    public const PARTY_STOCK_ISSUE = 'party-stock.issue';
+
+    public const PARTY_STOCK_MANAGE = 'party-stock.manage';
+
     // Loan > Customers: people who keep savings with the owner or borrow from them.
     public const LOAN_CUSTOMERS_VIEW = 'loan-customers.view';
 
@@ -1849,6 +1858,10 @@ final class Permissions
                 self::PARTY_STRUCTURE_CREATE => 'Add boxes to the party structure',
                 self::PARTY_STRUCTURE_UPDATE => 'Change boxes of the party structure',
                 self::PARTY_STRUCTURE_DELETE => 'Delete boxes of the party structure',
+                self::PARTY_STOCK_VIEW => 'View the gift stock, its movements and reports',
+                self::PARTY_STOCK_RECEIVE => 'Record gifts received into stock',
+                self::PARTY_STOCK_ISSUE => 'Give gifts out of stock',
+                self::PARTY_STOCK_MANAGE => 'Add and change stock items, and delete movements',
             ],
             'Fund' => [
                 self::FUNDS_VIEW => 'View funds and their statements',
@@ -2368,6 +2381,7 @@ final class Permissions
                 self::COMMUNE_MEMBERS_VIEW, self::COMMUNE_MEMBERS_CREATE, self::COMMUNE_MEMBERS_UPDATE, self::COMMUNE_MEMBERS_DELETE,
                 self::PARTY_DOCUMENTS_VIEW, self::PARTY_DOCUMENTS_CREATE, self::PARTY_DOCUMENTS_UPDATE, self::PARTY_DOCUMENTS_DELETE,
                 self::PARTY_STRUCTURE_VIEW, self::PARTY_STRUCTURE_CREATE, self::PARTY_STRUCTURE_UPDATE, self::PARTY_STRUCTURE_DELETE,
+                self::PARTY_STOCK_VIEW, self::PARTY_STOCK_RECEIVE, self::PARTY_STOCK_ISSUE, self::PARTY_STOCK_MANAGE,
             ],
             // Read-only across the board, with a few write exceptions: the
             // teaching catalog itself (who teaches what, in which room) stays

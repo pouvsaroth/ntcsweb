@@ -55,6 +55,8 @@ type Action =
   | 'request'
   | 'enter'
   | 'run'
+  | 'receive'
+  | 'issue'
 
 /**
  * The same section headings as AdminSidebar.vue's own adminNav.ts, so a
@@ -443,6 +445,9 @@ const MODULES: ModuleEntry[] = [
   { name: 'Party Structure', group: 'Political Party', parent: 'Party Structure', menu: true, actions: crud('party-structure') },
   tab('Political Party', 'Party Structure', 'Chart', '/admin/party/structure/chart', ['party-structure.view']),
   tab('Political Party', 'Party Structure', 'Structure', '/admin/party/structure/boxes', ['party-structure.view']),
+  { name: 'Gift stock', group: 'Political Party', parent: 'Gift stock', menu: true, actions: { view: 'party-stock.view', receive: 'party-stock.receive', issue: 'party-stock.issue', manage: 'party-stock.manage' } },
+  tab('Political Party', 'Gift stock', 'Stock', '/admin/party/stock/items', ['party-stock.view']),
+  tab('Political Party', 'Gift stock', 'Received & issued', '/admin/party/stock/moves', ['party-stock.view']),
   { name: 'Branches', group: 'Political Party', actions: crud('party-branches') },
   { name: 'Candidates & Agents', group: 'Political Party', parent: 'Candidates & Agents', menu: true, actions: crud('commune-members') },
   tab('Political Party', 'Candidates & Agents', 'Summary', '/admin/party/commune-members/summary', ['commune-members.view']),
@@ -535,6 +540,7 @@ const COLUMNS: Action[] = [
   'view', 'create', 'update', 'delete', 'approve', 'reject', 'pay', 'cancel', 'deactivate', 'export', 'send', 'assign',
   'return', 'transfer', 'table', 'note', 'responsibleStaff', 'retire', 'dispose', 'lost', 'found', 'resolve', 'complete',
   'status', 'manage', 'reply', 'close', 'translations', 'languages', 'manageAll', 'request', 'enter', 'run',
+  'receive', 'issue',
 ]
 
 const isEditing = computed(() => props.role != null)

@@ -10,6 +10,7 @@ import { borrowingsTabs } from '@/router/borrowingsTabs'
 import { fundReportTabs } from '@/router/fundReportTabs'
 import { approvalFlowTabs } from '@/router/approvalFlowTabs'
 import { partyPeopleTabs } from '@/router/partyPeopleTabs'
+import { partyStockTabs } from '@/router/partyStockTabs'
 import { partyStructureTabs } from '@/router/partyStructureTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
@@ -1208,6 +1209,25 @@ const adminRoutes: RouteRecordRaw[] = [
       },
       { path: 'chart', name: 'admin.party.structure.chart', component: () => import('@/pages/admin/party/PartyStructureChart.vue'), meta: { titleKey: 'admin.partyStructure.tabs.chart' } },
       { path: 'boxes', name: 'admin.party.structure.boxes', component: () => import('@/pages/admin/party/PartyStructureBoxes.vue'), meta: { titleKey: 'admin.partyStructure.tabs.boxes' } },
+    ],
+  },
+  {
+    // Political Party > Gift stock: tabs as child routes (see PartyStockLayout.vue / partyStockTabs.ts) —
+    // Stock (each item with what is left) and Received & issued (every gift in and out).
+    path: 'party/stock',
+    component: () => import('@/pages/admin/party/PartyStockLayout.vue'),
+    meta: { permission: 'party-stock.view', titleKey: 'adminNav.items.partyStock' },
+    children: [
+      {
+        path: '',
+        name: 'admin.party.stock',
+        redirect: () => {
+          const auth = useAuthStore()
+          return (auth.orderTabs(partyStockTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? partyStockTabs[0]!).to
+        },
+      },
+      { path: 'items', name: 'admin.party.stock.items', component: () => import('@/pages/admin/party/PartyStockItems.vue'), meta: { titleKey: 'admin.partyStock.tabs.items' } },
+      { path: 'moves', name: 'admin.party.stock.moves', component: () => import('@/pages/admin/party/PartyStockMoves.vue'), meta: { titleKey: 'admin.partyStock.tabs.moves' } },
     ],
   },
   {
