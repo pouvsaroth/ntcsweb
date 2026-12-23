@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response as Status;
@@ -38,12 +39,48 @@ final class PartyStockController extends Controller
         return ApiResponse::success($this->itemRows($request));
     }
 
+    /**
+     * A new item, and optionally what was received of it: `received_quantity`
+     * on `received_on` from a party person (`received_staff_id`) or anyone
+     * else (`received_from`) — recorded as a receipt, as on Receive gift.
+     */
     public function storeItem(Request $request): JsonResponse
     {
         $this->authorize('manage', PartyStockItem::class);
-        $item = PartyStockItem::query()->create([...$this->itemData($request), 'created_by' => $request->user()?->getKey()]);
+        $itemData = $this->itemData($request);
+        $received = $request->validate([
+            'received_quantity' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
+            'received_on' => ['nullable', 'required_with:received_quantity', 'date'],
+            'received_staff_id' => ['nullable', 'integer', Rule::exists('tenant.staff', 'id')->whereNull('deleted_at')],
+            'received_from' => ['nullable', 'string', 'max:150'],
+            'received_phone' => ['nullable', 'string', 'max:40'],
+        ]);
+        $quantity = $received['received_quantity'] ?? null;
+        if ($quantity !== null) {
+            $this->authorize('receive', PartyStockItem::class);
+            if (empty($received['received_staff_id']) && trim((string) ($received['received_from'] ?? '')) === '') {
+                throw ValidationException::withMessages(['received_from' => __('Say who gave it.')]);
+            }
+        }
 
-        return ApiResponse::success($this->presentItem($item, []), status: Status::HTTP_CREATED);
+        $item = DB::connection('tenant')->transaction(function () use ($request, $itemData, $received, $quantity) {
+            $item = PartyStockItem::query()->create([...$itemData, 'created_by' => $request->user()?->getKey()]);
+            if ($quantity !== null) {
+                $party = ! empty($received['received_staff_id']);
+                $this->stock->record([
+                    'type' => PartyStockMove::IN,
+                    'moved_on' => $received['received_on'],
+                    'staff_id' => $party ? (int) $received['received_staff_id'] : null,
+                    'person_name' => $party ? null : trim((string) $received['received_from']),
+                    'person_phone' => $party ? null : ($received['received_phone'] ?? null),
+                    'note' => $itemData['note'] ?? null,
+                ], [['party_stock_item_id' => $item->id, 'quantity' => $quantity]], $request->user()?->getKey());
+            }
+
+            return $item;
+        });
+
+        return ApiResponse::success($this->presentItem($item, $this->stock->balances([$item->id])[$item->id] ?? []), status: Status::HTTP_CREATED);
     }
 
     public function updateItem(Request $request, PartyStockItem $item): JsonResponse

@@ -39,6 +39,35 @@ class PartyStockTest extends TestCase
         return collect($this->getJson('/api/v1/party-stock/items')->assertOk()->json('data'))->pluck('balance', 'name')->map(fn ($v) => (float) $v)->all();
     }
 
+    public function test_adding_an_item_can_record_what_was_received_with_date_and_giver(): void
+    {
+        $this->actingAsAdminWithPermissions(self::ALL);
+
+        $this->postJson('/api/v1/party-stock/items', [
+            'name' => 'Sarong', 'unit' => 'piece', 'note' => 'From the opening day',
+            'received_quantity' => 50, 'received_on' => '2026-12-20', 'received_from' => 'H.E. Sok',
+        ])->assertCreated()->assertJsonPath('data.balance', 50);
+
+        $move = PartyStockMove::query()->with('lines')->sole();
+        $this->assertSame(['in', '2026-12-20', 'H.E. Sok', 'From the opening day'], [$move->type, $move->moved_on->toDateString(), $move->person_name, $move->note]);
+        $this->assertEquals(50, $move->lines->sole()->quantity);
+
+        // A quantity needs who gave it; no quantity, no receipt.
+        $this->postJson('/api/v1/party-stock/items', ['name' => 'Rice', 'unit' => 'sack', 'received_quantity' => 5, 'received_on' => '2026-12-20'])
+            ->assertUnprocessable()->assertJsonValidationErrors('received_from');
+        $this->item('Soy sauce', 'bottle');
+        $this->assertSame(1, PartyStockMove::query()->count());
+    }
+
+    public function test_recording_a_receipt_with_a_new_item_needs_the_receive_permission(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::PARTY_STOCK_VIEW, Permissions::PARTY_STOCK_MANAGE]);
+
+        $this->postJson('/api/v1/party-stock/items', ['name' => 'Rice', 'unit' => 'sack', 'received_quantity' => 5, 'received_on' => '2026-12-20', 'received_from' => 'Mr. Sok'])
+            ->assertForbidden();
+        $this->item('Rice', 'sack');
+    }
+
     public function test_gifts_received_add_to_the_stock_and_issues_take_from_it(): void
     {
         $this->actingAsAdminWithPermissions(self::ALL);

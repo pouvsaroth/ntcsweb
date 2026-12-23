@@ -65,7 +65,9 @@ function short(line: Line): string | null {
   const item = itemById(line.item_id)
   if (!item) return null
   const asked = lines.value.filter((l) => l.item_id === line.item_id).reduce((sum, l) => sum + (Number(l.quantity) || 0), 0)
-  return asked > item.balance + 0.001 ? t('admin.partyStock.onlyInStock', { n: qty(item.balance), unit: item.unit }) : null
+  if (asked <= item.balance + 0.001) return null
+  // Nothing at all: say how to get some in, rather than "Only 0 … in stock".
+  return item.balance <= 0 ? t('admin.partyStock.noneInStock') : t('admin.partyStock.onlyInStock', { n: qty(item.balance), unit: item.unit })
 }
 
 function addLine(): void {

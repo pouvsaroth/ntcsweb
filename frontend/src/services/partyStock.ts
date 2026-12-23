@@ -20,7 +20,14 @@ export interface StockItem {
   balance: number
 }
 
-export type StockItemInput = Pick<StockItem, 'name' | 'unit' | 'category' | 'note' | 'status'>
+export type StockItemInput = Pick<StockItem, 'name' | 'unit' | 'category' | 'note' | 'status'> & {
+  /** Adding only: what was received of it, recorded as a receipt. */
+  received_quantity?: number | null
+  received_on?: string | null
+  received_staff_id?: number | null
+  received_from?: string | null
+  received_phone?: string | null
+}
 
 export interface StockMove {
   id: number

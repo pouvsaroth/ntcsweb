@@ -9,6 +9,7 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
+import SearchableSelect from '@/components/ui/SearchableSelect.vue'
 import { partyStockService, type StockCardRow, type StockItem, type StockMoveType, type StockPerson } from '@/services/partyStock'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
@@ -77,6 +78,15 @@ async function openMove(type: StockMoveType): Promise<void> {
 const itemOpen = ref(false)
 const editing = ref<StockItem | null>(null)
 const form = reactive({ name: '', unit: '', category: '', note: '', status: 'active' })
+/** Adding an item: what was received of it (optional), on a date, from someone. */
+const received = reactive({ quantity: '', on: '', who: 'other', staff_id: '', from: '', phone: '' })
+const peopleOptions = computed(() => people.value.map((p) => ({ value: String(p.id), label: [p.name, p.employee_code, p.position].filter(Boolean).join(' · ') })))
+const hasReceived = computed(() => !editing.value && received.quantity.trim() !== '')
+const receivedReady = computed(() => !hasReceived.value || (!!received.on && (received.who === 'party' ? !!received.staff_id : received.from.trim() !== '')))
+const todayIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const errors = ref<Record<string, string[]>>({})
 const formError = ref<string | null>(null)
 const saving = ref(false)
@@ -84,9 +94,15 @@ const saving = ref(false)
 function openItem(item: StockItem | null): void {
   editing.value = item
   Object.assign(form, { name: item?.name ?? '', unit: item?.unit ?? '', category: item?.category ?? '', note: item?.note ?? '', status: item?.status ?? 'active' })
+  Object.assign(received, { quantity: '', on: todayIso(), who: 'other', staff_id: '', from: '', phone: '' })
   errors.value = {}
   formError.value = null
   itemOpen.value = true
+  if (!item && canReceive.value && people.value.length === 0) {
+    partyStockService.people().then((list) => (people.value = list)).catch(() => {
+      // No party people to pick: "Someone else" still works.
+    })
+  }
 }
 
 async function saveItem(): Promise<void> {
@@ -100,6 +116,15 @@ async function saveItem(): Promise<void> {
       category: form.category.trim() || null,
       note: form.note.trim() || null,
       status: form.status as StockItem['status'],
+      ...(hasReceived.value
+        ? {
+            received_quantity: Number(received.quantity),
+            received_on: received.on,
+            received_staff_id: received.who === 'party' ? Number(received.staff_id) : null,
+            received_from: received.who === 'party' ? null : received.from.trim(),
+            received_phone: received.who === 'party' ? null : received.phone.trim() || null,
+          }
+        : {}),
     })
     itemOpen.value = false
     await load()
@@ -229,12 +254,35 @@ const err = (k: string) => errors.value[k]?.[0]
           <BaseInput v-model="form.category" :label="t('admin.partyStock.category')" :error="err('category')" />
         </div>
         <BaseInput v-model="form.note" :label="t('admin.partyStock.note')" :error="err('note')" />
+        <fieldset v-if="!editing && canReceive" class="space-y-4 rounded-lg border border-neutral-200 p-3">
+          <legend class="px-1 text-sm font-semibold text-neutral-700">{{ t('admin.partyStock.receivedNow') }}</legend>
+          <p class="text-xs text-neutral-500">{{ t('admin.partyStock.receivedNowHint') }}</p>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <BaseInput
+              v-model="received.quantity"
+              type="number"
+              min="0"
+              step="any"
+              :label="form.unit.trim() ? `${t('admin.partyStock.quantity')} (${form.unit.trim()})` : t('admin.partyStock.quantity')"
+              :error="err('received_quantity')"
+            />
+            <BaseInput v-model="received.on" type="date" :label="t('admin.partyStock.stockDate')" :error="err('received_on')" :required="hasReceived" />
+            <BaseSelect
+              v-model="received.who"
+              :options="[{ value: 'party', label: t('admin.partyStock.partyPerson') }, { value: 'other', label: t('admin.partyStock.otherPerson') }]"
+              :label="t('admin.partyStock.from')"
+            />
+            <SearchableSelect v-if="received.who === 'party'" v-model="received.staff_id" :options="peopleOptions" :label="t('admin.partyStock.person')" :error="err('received_staff_id')" :required="hasReceived" />
+            <BaseInput v-else v-model="received.from" :label="t('admin.partyStock.personName')" :error="err('received_from')" :required="hasReceived" />
+            <BaseInput v-if="received.who === 'other'" v-model="received.phone" :label="t('admin.partyStock.phone')" :error="err('received_phone')" />
+          </div>
+        </fieldset>
         <BaseSelect v-if="editing" v-model="form.status" :options="statusOptions.slice(0, 2)" :label="t('admin.partyStock.status')" :hint="t('admin.partyStock.inactiveHint')" />
       </form>
       <template #footer>
         <div class="flex w-full flex-wrap justify-end gap-2">
           <BaseButton variant="outline" @click="itemOpen = false">{{ t('common.cancel') }}</BaseButton>
-          <BaseButton type="submit" form="party-stock-item-form" :loading="saving" :disabled="!form.name.trim() || !form.unit.trim()">{{ t('common.save') }}</BaseButton>
+          <BaseButton type="submit" form="party-stock-item-form" :loading="saving" :disabled="!form.name.trim() || !form.unit.trim() || !receivedReady">{{ t('common.save') }}</BaseButton>
         </div>
       </template>
     </BaseModal>
