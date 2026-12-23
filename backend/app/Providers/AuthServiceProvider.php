@@ -89,6 +89,7 @@ use App\Models\PerformanceGoal;
 use App\Models\PerformanceReview;
 use App\Models\PerformanceSetting;
 use App\Models\Position;
+use App\Models\PreCertificate;
 use App\Models\Product;
 use App\Models\Program;
 use App\Models\Project;
@@ -185,6 +186,7 @@ use App\Policies\PayrollPolicy;
 use App\Policies\PayrollRunPolicy;
 use App\Policies\PerformancePolicy;
 use App\Policies\PositionPolicy;
+use App\Policies\PreCertificatePolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\ProgramPolicy;
 use App\Policies\ProjectPolicy;
@@ -318,6 +320,7 @@ class AuthServiceProvider extends ServiceProvider
         PartyBranch::class => PartyBranchPolicy::class,
         PartyUnit::class => PartyUnitPolicy::class,
         PartyStockItem::class => PartyStockPolicy::class,
+        PreCertificate::class => PreCertificatePolicy::class,
         ElectionOffice::class => ElectionOfficePolicy::class,
         CommuneMember::class => CommuneMemberPolicy::class,
         PartyAgent::class => PartyAgentPolicy::class,

@@ -69,6 +69,7 @@ final class TabVisibility
         'hide-tab.grades' => 'Examination > Grades',
         'hide-tab.exams.make-up' => 'Examination > Make-up Exam',
         'hide-tab.exams.certificate' => 'Examination > Certificate',
+        'hide-tab.exams.pre-certificate' => 'Examination > Pre Certificate',
         'hide-tab.exams.certificate-designs' => 'Examination > Certificate designs',
         'hide-tab.teachers.qualifications' => 'Teachers > Qualification',
         'hide-tab.teachers.assignments' => 'Teachers > Assignment',

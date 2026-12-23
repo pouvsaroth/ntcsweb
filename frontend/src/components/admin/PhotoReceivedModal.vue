@@ -7,6 +7,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { examApplicationsService } from '@/services/examApplications'
+import { preCertificatesService } from '@/services/preCertificates'
 import { ApiRequestError } from '@/types/api'
 
 /**
@@ -14,7 +15,16 @@ import { ApiRequestError } from '@/types/api'
  * handed to the student) — both are just a date (today by default) and a
  * remark for every selected student, so one dialog serves both via `mode`.
  */
-const props = withDefaults(defineProps<{ modelValue: boolean; ids: number[]; mode?: 'photo' | 'issued' }>(), { mode: 'photo' })
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    ids: number[]
+    mode?: 'photo' | 'issued'
+    /** 'pre': Examination > Pre Certificate's Issued (only `issued` mode). */
+    source?: 'exam' | 'pre'
+  }>(),
+  { mode: 'photo', source: 'exam' },
+)
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
 
 const { t } = useI18n()
@@ -46,7 +56,12 @@ async function submit() {
   errors.value = {}
   generalError.value = null
   try {
-    const save = props.mode === 'issued' ? examApplicationsService.markCertificateIssued : examApplicationsService.markPhotoReceived
+    const save =
+      props.source === 'pre'
+        ? preCertificatesService.markIssued
+        : props.mode === 'issued'
+          ? examApplicationsService.markCertificateIssued
+          : examApplicationsService.markPhotoReceived
     await save(props.ids, receivedDate.value, remark.value.trim() || null)
     emit('saved')
     emit('update:modelValue', false)

@@ -34,6 +34,8 @@ export const examinationTabs: ExaminationTab[] = [
   // Make-up applications and certificates are exam applications: the same permission as Exams.
   { to: '/admin/exams/make-up', labelKey: 'adminNav.items.makeUpExam', permission: ['exam-applications.view'] },
   { to: '/admin/exams/certificate', labelKey: 'adminNav.items.certificate', permission: ['exam-applications.view'] },
+  // Pre Certificate: certificates with details typed by hand, printed on the same designs.
+  { to: '/admin/exams/pre-certificate', labelKey: 'adminNav.items.preCertificate', permission: ['exam-applications.view'] },
   { to: '/admin/exams/certificate-designs', labelKey: 'adminNav.items.certificateDesigns', permission: ['certificate-designs.view'], prefix: '/admin/exams/certificate-designs/' },
 ]
 

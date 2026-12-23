@@ -377,6 +377,13 @@ const adminRoutes: RouteRecordRaw[] = [
     component: () => import('@/pages/admin/ExamCertificate.vue'),
     meta: { titleKey: 'adminNav.items.certificate', headerTabs: 'examination' },
   },
+  // Examination > Pre Certificate: certificates with details typed by hand, printed like Certificate.
+  {
+    path: 'exams/pre-certificate',
+    name: 'admin.exams.pre-certificate',
+    component: () => import('@/pages/admin/ExamPreCertificate.vue'),
+    meta: { permission: 'exam-applications.view', titleKey: 'adminNav.items.preCertificate', headerTabs: 'examination' },
+  },
   // Examination > Certificate designs: the card designer for certificates (meta.cardFor), printed from Certificate.
   {
     path: 'exams/certificate-designs',

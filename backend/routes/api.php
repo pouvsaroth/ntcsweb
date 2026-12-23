@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Admin\PartyAgentController;
 use App\Http\Controllers\Api\V1\Admin\PartyAgentPaperController;
 use App\Http\Controllers\Api\V1\Admin\PartyBranchController;
 use App\Http\Controllers\Api\V1\Admin\PartyUnitController;
+use App\Http\Controllers\Api\V1\Admin\PreCertificateController;
 use App\Http\Controllers\Api\V1\Admin\PartyStockController;
 use App\Http\Controllers\Api\V1\Admin\PartyUnitMemberController;
 use App\Http\Controllers\Api\V1\Admin\PartyReportController;
@@ -845,6 +846,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('exam-applications/photo-received', [ExamApplicationController::class, 'photoReceived'])->name('exam-applications.photo-received');
         Route::post('exam-applications/certificate-issued', [ExamApplicationController::class, 'certificateIssued'])->name('exam-applications.certificate-issued');
         Route::apiResource('exam-applications', ExamApplicationController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
+        // Examination > Pre Certificate (PreCertificateController).
+        Route::post('pre-certificates/issued', [PreCertificateController::class, 'issued'])->name('pre-certificates.issued');
+        Route::apiResource('pre-certificates', PreCertificateController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::post('exam-applications/{exam_application}/print', [ExamApplicationController::class, 'print'])->name('exam-applications.print');
         Route::post('exam-applications/{exam_application}/approve', [ExamApplicationController::class, 'approve'])->name('exam-applications.approve');
         Route::post('exam-applications/{exam_application}/reject', [ExamApplicationController::class, 'reject'])->name('exam-applications.reject');
