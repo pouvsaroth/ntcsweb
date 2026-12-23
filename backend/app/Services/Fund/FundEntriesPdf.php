@@ -13,9 +13,11 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 
 /**
- * Fund > Money in & out > PDF: the rows the page's filters keep, newest
- * first, each in its fund's currency with USD and KHR at its date's rate,
- * then the totals in and out and what is left. Landscape A4.
+ * Fund > Money in & out > PDF: an expense (money out) or income (money in)
+ * report of the rows the page's filters keep, newest first, each amount in
+ * its fund's own currency, then the total per currency. The fund shows only
+ * when the rows come from more than one fund; with All, each row's type and
+ * both totals. Landscape A4.
  */
 final class FundEntriesPdf
 {
@@ -54,20 +56,21 @@ final class FundEntriesPdf
             'khmerFontRegular' => KhmerFont::dataUri('Regular'),
             'khmerFontBold' => KhmerFont::dataUri('Bold'),
             'title' => match ($type) {
-                FundTransaction::IN => __('fund.money_in'),
-                FundTransaction::OUT => __('fund.money_out'),
-                default => __('fund.entries_title'),
+                FundTransaction::IN => __('fund.report_in'),
+                FundTransaction::OUT => __('fund.report_out'),
+                default => __('fund.report_all'),
             },
             'scope' => $scope,
             'entries' => $entries,
             'totals' => $totals,
             'showIn' => $type !== FundTransaction::OUT,
             'showOut' => $type !== FundTransaction::IN,
+            'showType' => ! in_array($type, [FundTransaction::IN, FundTransaction::OUT], true),
+            'showFund' => count(array_unique(array_map(fn (array $e) => $e['fund_no'] ?? '', $entries))) > 1,
             'cut' => count($entries) >= self::MAX_ROWS,
             'date' => $date,
             'month' => fn (?string $ym) => $ym ? Carbon::createFromFormat('Y-m-d', $ym.'-01')->format('m-Y') : '',
-            'usd' => fn ($v) => $v === null ? '—' : '$'.number_format((float) $v, 2),
-            'khr' => fn ($v) => $v === null ? '—' : number_format((float) $v, 0).' ៛',
+            'amount' => fn ($v, ?string $currency) => number_format((float) $v, $currency === 'KHR' ? 0 : 2),
             'generatedAt' => now($timezone)->format('d-m-Y H:i'),
         ])->render();
     }

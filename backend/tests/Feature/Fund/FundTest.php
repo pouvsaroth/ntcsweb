@@ -319,12 +319,14 @@ class FundTest extends TestCase
         ], $list->json('data'));
         $html = app(FundEntriesPdf::class)->html($rows, $list->json('meta.totals'), ['type' => 'out', 'fund_type_name' => 'Scholarship']);
 
+        // An expense report: each amount in its fund's currency, the total per currency.
+        $this->assertStringContainsString(__('fund.report_out'), $html);
         $this->assertStringContainsString('Book shop', $html);
-        $this->assertStringContainsString('40,000 ៛', $html);
-        $this->assertStringContainsString('$10.00', $html);
-        $this->assertStringContainsString(__('fund.total_out'), $html);
-        $this->assertStringNotContainsString(__('fund.total_in'), $html); // money out only
+        $this->assertSame(2, substr_count($html, '40,000')); // the row and the total
+        $this->assertStringNotContainsString('$10.00', $html);
+        $this->assertStringNotContainsString(__('fund.money_in'), $html); // money out only: no type column
         $this->assertStringContainsString('Scholarship', $html);
+        $this->assertEquals(['KHR' => 40000], $list->json('meta.totals.out_by_currency'));
 
         if (file_exists(config('services.browsershot.chrome_path') ?: '/usr/bin/chromium')) {
             $response = $this->get('/api/v1/fund-entries/pdf?type=out')->assertOk();

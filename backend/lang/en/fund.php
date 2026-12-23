@@ -23,7 +23,9 @@ return [
     'entries_count' => ':count entries',
     'none' => 'No money in or out for these filters.',
     'left' => 'In minus out',
-    'no_rate' => '— : no USD–KHR exchange rate on that date, so that amount cannot be converted. Add the rate under Currency Rates to see it.',
     'pdf_cut' => 'Only the newest :count rows are listed; narrow the filters to see the rest. The totals count every row.',
     'printed' => 'Printed',
+    'report_out' => 'Expense report',
+    'report_in' => 'Income report',
+    'report_all' => 'Income and expense report',
 ];

@@ -157,7 +157,7 @@ final class FundEntryListController extends Controller
      * rate and its USD total (null) is not.
      *
      * @param  Builder<FundTransaction>  $query
-     * @return array<string, float|int|null>
+     * @return array<string, mixed>
      */
     private function totals(Builder $query): array
     {
@@ -179,6 +179,10 @@ final class FundEntryListController extends Controller
                 $khr = $khr === null || $pair['a_khr'] === null ? null : $khr + $pair['a_khr'];
             }
             $out["{$key}_count"] = (int) $mine->sum('entries');
+            // In each fund's own currency, no rate needed: USD first.
+            $own = $mine->groupBy('currency')->map(fn (Collection $g) => round((float) $g->sum('amount'), 2))->all();
+            uksort($own, fn ($a, $b) => ($a === 'USD' ? 0 : 1) <=> ($b === 'USD' ? 0 : 1) ?: strcmp($a, $b));
+            $out["{$key}_by_currency"] = $own;
             $out["{$key}_usd"] = $usd === null ? null : round($usd, 2);
             $out["{$key}_khr"] = $khr === null ? null : round($khr);
         }

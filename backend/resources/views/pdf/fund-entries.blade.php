@@ -17,20 +17,19 @@
     .head h2 { font-size: 15px; margin: 0; }
     .head .sub { color: #6b7280; margin: 2px 0 0; }
     .scope { margin: 0 0 8px; color: #374151; }
-    table.grid { width: 100%; border-collapse: collapse; }
+    table.grid { width: 100%; border-collapse: collapse; font-size: 11px; }
     table.grid thead { display: table-header-group; }
+    table.grid tfoot { display: table-row-group; }
     table.grid tr { page-break-inside: avoid; }
-    table.grid th, table.grid td { border: 1px solid #d1d5db; padding: 4px 6px; vertical-align: top; }
-    table.grid th { background: #f3f4f6; font-weight: bold; text-align: center; }
+    table.grid th, table.grid td { border: 1px solid #9ca3af; padding: 5px 6px; vertical-align: top; }
+    table.grid th { font-weight: bold; text-align: left; }
+    table.grid th.wide { width: 38%; }
     table.grid td.n { text-align: right; white-space: nowrap; }
-    table.grid td.c { text-align: center; white-space: nowrap; }
-    table.grid .meta { display: block; color: #6b7280; font-size: 9px; }
+    table.grid tr.total td { border-left: none; border-right: none; font-weight: bold; }
+    table.grid tr.total td.label { text-align: right; }
+    table.grid tr.total td.mark { background: #ffff00; }
     .in { color: #15803d; }
     .out { color: #b45309; }
-    table.sum { margin-top: 10px; width: 55%; margin-left: auto; border-collapse: collapse; page-break-inside: avoid; }
-    table.sum th, table.sum td { border: 1px solid #d1d5db; padding: 5px 8px; }
-    table.sum th { background: #f3f4f6; }
-    table.sum td.n { text-align: right; white-space: nowrap; font-weight: bold; }
     .note { color: #b45309; margin: 6px 0 0; }
     .empty { margin: 16px 0; text-align: center; color: #6b7280; }
     .foot { margin-top: 6px; color: #6b7280; font-size: 9px; }
@@ -52,6 +51,7 @@
         <p class="scope">{{ implode('  ·  ', $scope) }}</p>
     @endif
 
+    @php($cols = 5 + ($showType ? 1 : 0) + ($showFund ? 1 : 0))
     @if (count($entries) === 0)
         <p class="empty">{{ __('fund.none') }}</p>
     @else
@@ -61,63 +61,53 @@
                     <th>{{ __('fund.no') }}</th>
                     <th>{{ __('fund.date') }}</th>
                     <th>{{ __('fund.for_month') }}</th>
-                    <th>{{ __('fund.fund') }}</th>
-                    <th>{{ __('fund.party') }}</th>
+                    @if ($showType)<th>{{ __('fund.type') }}</th>@endif
+                    @if ($showFund)<th>{{ __('fund.fund') }}</th>@endif
+                    <th class="wide">{{ __('fund.party') }}</th>
                     <th>{{ __('fund.remark') }}</th>
-                    @if ($showIn)<th>{{ __('fund.money_in') }}</th>@endif
-                    @if ($showOut)<th>{{ __('fund.money_out') }}</th>@endif
+                    <th>{{ __('fund.amount') }}</th>
+                    <th>{{ __('fund.currency') }}</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($entries as $e)
-                    @php($isIn = $e['type'] === 'in')
-                    @php($main = $e['currency'] === 'KHR' ? $khr($e['amount_khr']) : $usd($e['amount_usd']))
-                    @php($other = $e['currency'] === 'KHR' ? $usd($e['amount_usd']) : $khr($e['amount_khr']))
                     <tr>
-                        <td class="c">{{ $loop->iteration }}</td>
-                        <td class="c">{{ $date($e['date']) }}</td>
-                        <td class="c">{{ $month($e['for_month']) }}</td>
-                        <td>{{ $e['fund_name'] }}<span class="meta">{{ $e['fund_no'] }} · {{ $e['currency'] }}</span></td>
+                        <td class="n">{{ $loop->iteration }}</td>
+                        <td>{{ $date($e['date']) }}</td>
+                        <td>{{ $month($e['for_month']) }}</td>
+                        @if ($showType)<td class="{{ $e['type'] }}">{{ $e['type'] === 'in' ? __('fund.money_in') : __('fund.money_out') }}</td>@endif
+                        @if ($showFund)<td>{{ $e['fund_name'] }}</td>@endif
                         <td>{{ $e['party'] }}</td>
                         <td>{{ $e['remark'] }}</td>
-                        @if ($showIn)<td class="n in">@if ($isIn)<strong>{{ $main }}</strong><span class="meta">{{ $other }}</span>@endif</td>@endif
-                        @if ($showOut)<td class="n out">@unless ($isIn)<strong>{{ $main }}</strong><span class="meta">{{ $other }}</span>@endunless</td>@endif
+                        <td class="n">{{ $amount($e['amount'], $e['currency']) }}</td>
+                        <td>{{ $e['currency'] }}</td>
                     </tr>
                 @endforeach
             </tbody>
+            <tfoot>
+                @foreach (array_filter(['in' => $showIn, 'out' => $showOut]) as $key => $_)
+                    @foreach ($totals["{$key}_by_currency"] ?? [] as $currency => $sum)
+                        <tr class="total">
+                            <td colspan="{{ $cols }}" class="label">{{ $showType ? __('fund.total_'.$key) : '' }}</td>
+                            <td class="n mark">{{ $amount($sum, $currency) }}</td>
+                            <td class="mark">{{ $currency }}</td>
+                        </tr>
+                    @endforeach
+                @endforeach
+                @if ($showType)
+                    @foreach (array_unique([...array_keys($totals['in_by_currency'] ?? []), ...array_keys($totals['out_by_currency'] ?? [])]) as $currency)
+                        <tr class="total">
+                            <td colspan="{{ $cols }}" class="label">{{ __('fund.left') }}</td>
+                            <td class="n">{{ $amount(($totals['in_by_currency'][$currency] ?? 0) - ($totals['out_by_currency'][$currency] ?? 0), $currency) }}</td>
+                            <td>{{ $currency }}</td>
+                        </tr>
+                    @endforeach
+                @endif
+            </tfoot>
         </table>
         @if ($cut)
             <p class="note">{{ __('fund.pdf_cut', ['count' => count($entries)]) }}</p>
         @endif
-    @endif
-
-    <table class="sum">
-        <tr><th></th><th>USD</th><th>KHR</th></tr>
-        @if ($showIn)
-            <tr>
-                <td>{{ __('fund.total_in') }} ({{ __('fund.entries_count', ['count' => $totals['in_count'] ?? 0]) }})</td>
-                <td class="n in">{{ $usd($totals['in_usd'] ?? null) }}</td>
-                <td class="n in">{{ $khr($totals['in_khr'] ?? null) }}</td>
-            </tr>
-        @endif
-        @if ($showOut)
-            <tr>
-                <td>{{ __('fund.total_out') }} ({{ __('fund.entries_count', ['count' => $totals['out_count'] ?? 0]) }})</td>
-                <td class="n out">{{ $usd($totals['out_usd'] ?? null) }}</td>
-                <td class="n out">{{ $khr($totals['out_khr'] ?? null) }}</td>
-            </tr>
-        @endif
-        @if ($showIn && $showOut)
-            @php($left = fn (string $c) => ($totals["in_{$c}"] ?? null) === null || ($totals["out_{$c}"] ?? null) === null ? null : $totals["in_{$c}"] - $totals["out_{$c}"])
-            <tr>
-                <td>{{ __('fund.left') }}</td>
-                <td class="n">{{ $usd($left('usd')) }}</td>
-                <td class="n">{{ $khr($left('khr')) }}</td>
-            </tr>
-        @endif
-    </table>
-    @if (in_array(null, [$showIn ? $totals['in_usd'] ?? null : 0, $showOut ? $totals['out_usd'] ?? null : 0], true) && count($entries) > 0)
-        <p class="note">{{ __('fund.no_rate') }}</p>
     @endif
 
     <p class="foot">{{ __('fund.printed') }}: {{ $generatedAt }}</p>
