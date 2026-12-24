@@ -62,6 +62,7 @@ final class AcademicsModule extends Module
             'exam-schedules' => ['Exam schedule', 'កាលវិភាគប្រឡង'],
             'gradebook' => ['Gradebook', 'សៀវភៅពិន្ទុ'],
             'student-feedback' => ['Student feedback', 'មតិសិស្ស'],
+            'student-evaluations' => ['Student evaluation', 'ការវាយតម្លៃដោយសិស្ស'],
         ];
     }
 

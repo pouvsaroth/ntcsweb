@@ -26,6 +26,7 @@ import { performanceTabs } from '@/router/performanceTabs'
 import { professionalDevelopmentTabs } from '@/router/professionalDevelopmentTabs'
 import { recruitmentTabs } from '@/router/recruitmentTabs'
 import { schoolSetupTabs } from '@/router/schoolSetupTabs'
+import { studentEvaluationTabs } from '@/router/studentEvaluationTabs'
 import { teacherTabs } from '@/router/teacherTabs'
 import { timetableTabs } from '@/router/timetableTabs'
 
@@ -56,6 +57,7 @@ export const TAB_BARS: string[][] = [
   professionalDevelopmentTabs,
   recruitmentTabs,
   schoolSetupTabs,
+  studentEvaluationTabs,
   teacherTabs,
   timetableTabs,
 ].map((tabs) => tabs.map((tab) => tab.to))

@@ -1,6 +1,7 @@
 import { organizationTabs } from '@/router/organizationTabs'
 import { attendanceTabs } from '@/router/attendanceTabs'
 import { schoolSetupTabs } from '@/router/schoolSetupTabs'
+import { studentEvaluationTabs } from '@/router/studentEvaluationTabs'
 import { teacherTabs } from '@/router/teacherTabs'
 import { timetableTabs } from '@/router/timetableTabs'
 import { lessonTabs } from '@/router/lessonTabs'
@@ -119,6 +120,7 @@ export const adminNav: AdminNavGroup[] = [
       { labelKey: 'studentNav.video', icon: 'video', to: '/admin/my-videos', studentOnly: true },
       { labelKey: 'studentNav.discountCodes', icon: 'tag', to: '/admin/my-discount-codes', studentOnly: true },
       { labelKey: 'studentNav.myRequest', icon: 'annotation', to: '/admin/my-feedback', studentOnly: true },
+      { labelKey: 'studentNav.evaluation', icon: 'star', to: '/admin/my-evaluations', studentOnly: true },
       { labelKey: 'adminNav.items.myRequests', icon: 'inbox', to: '/admin/approvals/my-requests', studentOnly: true },
       { labelKey: 'adminNav.items.notifications', icon: 'bell', to: '/admin/notifications', studentOnly: true },
       ...documentLinks.map((item) => ({ ...item, studentOnly: true })),
@@ -362,6 +364,8 @@ export const adminNav: AdminNavGroup[] = [
       // their own flat menus, so this whole group disappears for them.
       { labelKey: 'adminNav.items.notifications', icon: 'bell', to: '/admin/notifications', permission: 'notifications.view', hiddenForStudent: true },
       { labelKey: 'adminNav.items.studentFeedback', icon: 'annotation', to: '/admin/student-feedback', permission: 'student-feedback.view' },
+      // Rounds, forms, services; and a teacher's own results (studentEvaluationTabs.ts).
+      { labelKey: 'adminNav.items.studentEvaluation', icon: 'star', to: '/admin/student-evaluations', permission: [...new Set(studentEvaluationTabs.map((tab) => tab.permission))], hiddenForStudent: true },
     ],
   },
   {

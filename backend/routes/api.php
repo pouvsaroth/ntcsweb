@@ -181,6 +181,9 @@ use App\Http\Controllers\Api\V1\Admin\StaffStatusHistoryController;
 use App\Http\Controllers\Api\V1\Admin\StudentController;
 use App\Http\Controllers\Api\V1\Admin\StudyingStudentsController;
 use App\Http\Controllers\Api\V1\Admin\StudentFeedbackController;
+use App\Http\Controllers\Api\V1\Admin\StudentEvaluationFormController;
+use App\Http\Controllers\Api\V1\Admin\StudentEvaluationRoundController;
+use App\Http\Controllers\Api\V1\Admin\StudentEvaluationServiceController;
 use App\Http\Controllers\Api\V1\Admin\StudentImportController;
 use App\Http\Controllers\Api\V1\Admin\StudentPromotionController;
 use App\Http\Controllers\Api\V1\Admin\StudentRecordController;
@@ -228,6 +231,8 @@ use App\Http\Controllers\Api\V1\MyPushSubscriptionController;
 use App\Http\Controllers\Api\V1\MyResignationRequestController;
 use App\Http\Controllers\Api\V1\MyStaffAttendanceController;
 use App\Http\Controllers\Api\V1\MyStudentFeedbackController;
+use App\Http\Controllers\Api\V1\MyStudentEvaluationController;
+use App\Http\Controllers\Api\V1\MyStudentEvaluationResultController;
 use App\Http\Controllers\Api\V1\MyVideoController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Public\CareerController;
@@ -835,6 +840,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::apiResource('student-feedback', StudentFeedbackController::class)->only(['index', 'show']);
         Route::post('student-feedback/{student_feedback}/reply', [StudentFeedbackController::class, 'storeReply'])->name('student-feedback.reply');
 
+        // Student evaluation: forms, services, rounds and their results.
+        Route::post('student-evaluation-forms/default', [StudentEvaluationFormController::class, 'storeDefault'])->name('student-evaluation-forms.default');
+        Route::apiResource('student-evaluation-forms', StudentEvaluationFormController::class)->except(['show']);
+        Route::apiResource('student-evaluation-services', StudentEvaluationServiceController::class)->except(['show']);
+        Route::get('student-evaluation-rounds/class-options', [StudentEvaluationRoundController::class, 'classOptions'])->name('student-evaluation-rounds.class-options');
+        Route::get('student-evaluation-rounds/{student_evaluation_round}/results', [StudentEvaluationRoundController::class, 'results'])->name('student-evaluation-rounds.results');
+        Route::apiResource('student-evaluation-rounds', StudentEvaluationRoundController::class)->except(['show']);
+
         // Student-submitted applications to sit an exam for one of their
         // own enrollments. See ExamApplicationPolicy.
         // Static-segment routes first — "lookup"/"sell"/"receive"/"pay-back"
@@ -1392,6 +1405,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('my-feedback', [MyStudentFeedbackController::class, 'index'])->name('my-feedback.index');
         Route::post('my-feedback', [MyStudentFeedbackController::class, 'store'])->name('my-feedback.store');
         Route::post('my-feedback/{student_feedback}/reply', [MyStudentFeedbackController::class, 'storeReply'])->name('my-feedback.reply');
+        // Student evaluation — identity-gated, see MyStudentEvaluationController.
+        Route::get('my-evaluations', [MyStudentEvaluationController::class, 'index'])->name('my-evaluations.index');
+        Route::get('my-evaluations/{student_evaluation_round}', [MyStudentEvaluationController::class, 'show'])->whereNumber('student_evaluation_round')->name('my-evaluations.show');
+        Route::post('my-evaluations/{student_evaluation_round}', [MyStudentEvaluationController::class, 'store'])->whereNumber('student_evaluation_round')->name('my-evaluations.store');
 
         // Self-service — identity-gated, same pattern as my-leave-requests.
         Route::get('my-exam-applications/enrollments', [MyExamApplicationController::class, 'enrollments'])->name('my-exam-applications.enrollments');
@@ -1423,6 +1440,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         // Staff self-service — identity-gated, see MyPerformanceReviewController.
         Route::get('my-performance-reviews', [MyPerformanceReviewController::class, 'mine'])->name('my-performance-reviews.index');
+        Route::get('my-student-evaluation-results', [MyStudentEvaluationResultController::class, 'index'])->name('my-student-evaluation-results.index');
         Route::get('my-performance-reviews/{review}', [MyPerformanceReviewController::class, 'showMine'])->whereNumber('review')->name('my-performance-reviews.show');
         Route::put('my-performance-reviews/{review}', [MyPerformanceReviewController::class, 'saveMine'])->whereNumber('review')->name('my-performance-reviews.save');
         Route::post('my-performance-reviews/{review}/submit', [MyPerformanceReviewController::class, 'submitMine'])->whereNumber('review')->name('my-performance-reviews.submit');
