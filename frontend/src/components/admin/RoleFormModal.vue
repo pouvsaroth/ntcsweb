@@ -396,7 +396,6 @@ const MODULES: ModuleEntry[] = [
   { name: 'Invoices', group: 'Billing', parent: 'Invoices', menu: true, actions: { view: 'invoices.view', create: 'invoices.create', update: 'invoices.update', cancel: 'invoices.cancel' } },
   tab('Billing', 'Invoices', 'Invoices', '/admin/invoices', ['invoices.view']),
   tab('Billing', 'Invoices', 'Monthly Invoice', '/admin/invoices/monthly', ['invoices.view']),
-  tab('Billing', 'Invoices', 'Monthly students', '/admin/invoices/monthly-students', ['invoices.view']),
   tab('Billing', 'Invoices', 'Left but still owes', '/admin/invoices/left-owing', ['invoices.view']),
   tab('Billing', 'Invoices', 'Discount codes', '/admin/invoices/discount-codes', ['discount-codes.view'], crud('discount-codes')),
   tab('Billing', 'Invoices', 'Students with discount', '/admin/invoices/discount-students', ['discount-codes.view']),

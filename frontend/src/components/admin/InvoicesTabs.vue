@@ -16,7 +16,6 @@ const auth = useAuthStore()
 const tabs = [
   { to: '/admin/invoices', labelKey: 'admin.invoices.title' },
   { to: '/admin/invoices/monthly', labelKey: 'admin.invoices.monthlyTab' },
-  { to: '/admin/invoices/monthly-students', labelKey: 'admin.monthlyStudents.title', permission: 'invoices.view' },
   { to: '/admin/invoices/left-owing', labelKey: 'admin.leftOwing.title', permission: 'invoices.view' },
   { to: '/admin/invoices/discount-codes', labelKey: 'admin.discountCodes.tab', permission: 'discount-codes.view' },
   { to: '/admin/invoices/discount-students', labelKey: 'admin.discountStudents.tab', permission: 'discount-codes.view' },

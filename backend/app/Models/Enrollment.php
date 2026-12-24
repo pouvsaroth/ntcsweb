@@ -43,10 +43,14 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $start_study_on The day they start studying: before it the enrollment is Not started, from it Studying (EnrollmentService::startDue()).
  * @property string|null $enrollments_code
  * @property string|null $note
+ * @property int|null $continues_enrollment_id The enrollment this one follows on from (a monthly student's next course).
+ * @property Carbon|null $billing_start_on Where the monthly billing cycle started, when carried on from an earlier enrollment.
+ * @property int $billing_months_before Months already billed on the earlier enrollment(s).
  */
 #[Fillable([
     'student_id', 'class_id', 'table_id', 'course_package_id', 'academic_program_id',
     'enrolled_at', 'start_study_on', 'completed_on', 'discount_follow_up', 'status', 'enrollments_code', 'note',
+    'continues_enrollment_id', 'billing_start_on', 'billing_months_before',
 ])]
 class Enrollment extends Model
 {
@@ -137,6 +141,8 @@ class Enrollment extends Model
             'enrolled_at' => 'date',
             'start_study_on' => 'date',
             'completed_on' => 'date',
+            'billing_start_on' => 'date',
+            'billing_months_before' => 'integer',
         ];
     }
 
@@ -203,6 +209,31 @@ class Enrollment extends Model
     public function studyStart(): ?Carbon
     {
         return $this->start_study_on ?? $this->enrolled_at;
+    }
+
+    /** @return BelongsTo<Enrollment, $this> The enrollment this one follows on from. */
+    public function continues(): BelongsTo
+    {
+        return $this->belongsTo(Enrollment::class, 'continues_enrollment_id');
+    }
+
+    /** @return HasOne<Enrollment, $this> The enrollment that follows on from this one. */
+    public function continuation(): HasOne
+    {
+        return $this->hasOne(Enrollment::class, 'continues_enrollment_id');
+    }
+
+    /** This enrollment and the ones it follows on from, newest first. @return list<int> */
+    public function chainIds(): array
+    {
+        $ids = [$this->id];
+        $previous = $this->continues_enrollment_id;
+        while ($previous !== null && ! in_array($previous, $ids, true) && count($ids) < 50) {
+            $ids[] = $previous;
+            $previous = Enrollment::query()->whereKey($previous)->value('continues_enrollment_id');
+        }
+
+        return $ids;
     }
 
     public function student(): BelongsTo

@@ -19,7 +19,8 @@ import { formatDate } from '@/utils/date'
  * rendered.
  */
 const props = defineProps<{ modelValue: boolean; filters: ExamScoreFilters }>()
-const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean]; /** The applications given a score (not make-up): Grades offers monthly students a new course. */
+  saved: [scoredApplicationIds: number[]] }>()
 
 const { t } = useI18n()
 
@@ -77,7 +78,10 @@ async function save() {
     if (entries.length === 0) return
 
     await examScoresService.record(entries)
-    emit('saved')
+    emit(
+      'saved',
+      entries.filter((entry) => !entry.make_up).map((entry) => entry.exam_application_id),
+    )
     emit('update:modelValue', false)
   } catch (error) {
     // eslint-disable-next-line no-console

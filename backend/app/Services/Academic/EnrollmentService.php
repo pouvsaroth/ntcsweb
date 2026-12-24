@@ -18,6 +18,7 @@ use App\Platform\Billing\StudentLimit;
 use App\Services\Billing\CurrencyConversionService;
 use App\Services\Billing\DiscountCodeService;
 use App\Services\Billing\InvoiceService;
+use App\Services\Billing\MonthlyBillingScheduleService;
 use App\Services\Billing\PaymentService;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditLogger;
@@ -154,12 +155,17 @@ final class EnrollmentService
                 'status' => $this->statusForStart($startOn),
             ]);
 
+            // A monthly fee bills month 1: due on the start date, covering one month from it.
+            $monthly = $feeType === 'monthly';
             $invoice = $this->invoices->create([
                 'student_id' => $enrollment->student_id,
                 'currency' => $invoiceCurrency,
                 'discount' => $discount,
                 'discount_reason' => $discountReason,
                 'payment_type' => $feeType,
+                'due_date' => $monthly ? $startOn : null,
+                'period_from' => $monthly ? $startOn : null,
+                'period_to' => $monthly ? Carbon::parse($startOn)->addMonthNoOverflow()->subDay()->toDateString() : null,
                 'items' => [[
                     'product_id' => $package->product_id,
                     'unit_price' => $fee,
@@ -748,6 +754,74 @@ final class EnrollmentService
 
         // The Auditable trait records the new enrollment.
         return $enrollment;
+    }
+
+    /**
+     * A student who pays by month finished a course (scored, or Not Exam) and
+     * goes on studying a new one: a new enrollment in the same class and
+     * table, with its own (next) Enrollment Code, starting on $startOn. The
+     * monthly billing carries on with it — the same cycle start date and
+     * the months already billed (MonthlyBillingScheduleService) — so Next
+     * invoice and Details follow the new course. The old enrollment is
+     * marked Completed if it isn't already. No invoice is made here: the
+     * month already paid covers the new course too.
+     */
+    public function continueMonthly(Enrollment $old, int $coursePackageId, string $startOn, User $actor): Enrollment
+    {
+        return DB::connection('tenant')->transaction(function () use ($old, $coursePackageId, $startOn, $actor) {
+            /** @var Enrollment $old */
+            $old = Enrollment::query()->whereKey($old->getKey())->lockForUpdate()->firstOrFail();
+            if ($old->continuation()->exists()) {
+                throw ValidationException::withMessages(['enrollment_id' => __('This student has already gone on to another course.')]);
+            }
+            if (! in_array($old->status, [Enrollment::STATUS_ACTIVE, Enrollment::STATUS_EXAM_READY, Enrollment::STATUS_COMPLETED], true)) {
+                throw ValidationException::withMessages(['enrollment_id' => __('Only a studying or completed student can go on to a new course.')]);
+            }
+            $monthsBilled = (int) $old->invoiceItems()
+                ->whereHas('invoice', fn ($q) => MonthlyBillingScheduleService::counted($q))
+                ->count() + (int) $old->billing_months_before;
+            if ($monthsBilled === 0) {
+                throw ValidationException::withMessages(['enrollment_id' => __('Only a student who pays by month can go on to a new course here.')]);
+            }
+
+            /** @var SchoolClass $class */
+            $class = SchoolClass::query()->findOrFail($old->class_id);
+            /** @var CoursePackage $package */
+            $package = CoursePackage::query()->findOrFail($coursePackageId);
+            $this->assertEnrollable($class, $package);
+
+            if ($old->status !== Enrollment::STATUS_COMPLETED) {
+                $this->setStatus($old, Enrollment::STATUS_COMPLETED, __('Went on to :course', ['course' => $package->name]), $actor);
+            }
+            $this->assertNotAlreadyEnrolled((int) $old->student_id, $package);
+
+            $new = Enrollment::query()->create([
+                'student_id' => $old->student_id,
+                'class_id' => $old->class_id,
+                'table_id' => $old->table_id,
+                'course_package_id' => $package->getKey(),
+                'academic_program_id' => $class->academic_program_id,
+                'enrolled_at' => now()->toDateString(),
+                'start_study_on' => $startOn,
+                'enrollments_code' => $this->generateEnrollmentCode((int) $old->student_id),
+                'status' => $this->statusForStart($startOn),
+                'continues_enrollment_id' => $old->getKey(),
+                'billing_start_on' => ($old->billing_start_on ?? $old->studyStart())?->toDateString(),
+                'billing_months_before' => $monthsBilled,
+            ]);
+
+            $new->load(['student', 'schoolClass', 'coursePackage']);
+            $this->audit->log(
+                AuditAction::ENROLLMENT_CONTINUED,
+                'Enrollments',
+                $new,
+                new: ['continues_enrollment_id' => $old->getKey(), 'course_package_id' => $package->getKey(), 'start_study_on' => $startOn],
+                description: "{$new->student->auditDisplayName()} went on from {$old->enrollments_code} to {$package->name} ({$new->enrollments_code}) in {$class->name}",
+                actor: $actor,
+            );
+
+            return $new;
+        });
     }
 
     private function generateEnrollmentCode(int $studentId): string

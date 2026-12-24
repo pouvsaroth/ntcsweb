@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ContinueStudyModal from '@/components/admin/ContinueStudyModal.vue'
 import ExamApplicationFormModal from '@/components/admin/ExamApplicationFormModal.vue'
 import ActionIconButton from '@/components/ui/ActionIconButton.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
@@ -14,6 +15,7 @@ import DataTable from '@/components/ui/DataTable.vue'
 import EditIconButton from '@/components/ui/EditIconButton.vue'
 import { usePaginatedResource } from '@/composables/usePaginatedResource'
 import { examApplicationStatuses, examApplicationsService, type ExamApplication, type ExamApplicationStatus } from '@/services/examApplications'
+import { monthlyStudentsService, type ContinuableStudent } from '@/services/monthlyStudents'
 import { useAdminUiStore } from '@/stores/adminUi'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
@@ -196,6 +198,10 @@ async function exportImage() {
  * markNotExam()); a row that's already pending/approved/rejected is a real
  * application at that point, handled by Approve/Reject instead.
  */
+const continueOpen = ref(false)
+const continueStudents = ref<ContinuableStudent[]>([])
+const continueNotice = ref<string | null>(null)
+
 async function markNotExam(application: ExamApplication) {
   if (!(await confirmDialog.confirm({ message: t('admin.exams.confirmNotExam'), danger: true }))) return
 
@@ -204,6 +210,12 @@ async function markNotExam(application: ExamApplication) {
   try {
     await examApplicationsService.markNotExam(application.id)
     await fetch()
+    // A student who pays by month: Completed, or Studying a new course.
+    if (application.enrollment?.id) {
+      continueNotice.value = null
+      continueStudents.value = await monthlyStudentsService.continuable({ enrollment_ids: [application.enrollment.id] }).catch(() => [])
+      continueOpen.value = continueStudents.value.length > 0
+    }
   } catch (err) {
     actionError.value = err instanceof ApiRequestError ? err.message : t('admin.exams.actionFailed')
   } finally {
@@ -291,6 +303,7 @@ function openApplicationForm(enrollmentCode: string | null = null) {
 
     <BaseAlert v-if="error" variant="danger" class="mb-4">{{ error }}</BaseAlert>
     <BaseAlert v-if="actionError" variant="danger" class="mb-4">{{ actionError }}</BaseAlert>
+    <BaseAlert v-if="continueNotice" variant="success" class="mb-4">{{ continueNotice }}</BaseAlert>
 
     <!-- Cards on a phone — the table's 13 columns have no room there. Same
          order as the table (see EXAM_DATE_SORT). -->
@@ -444,5 +457,10 @@ function openApplicationForm(enrollmentCode: string | null = null) {
     </div>
 
     <ExamApplicationFormModal v-model="formModalOpen" :initial-enrollment-code="editingEnrollmentCode" @saved="fetch" />
+    <ContinueStudyModal
+      v-model="continueOpen"
+      :students="continueStudents"
+      @saved="(count: number) => { continueNotice = t('admin.continueStudy.done', { count }); fetch() }"
+    />
   </div>
 </template>

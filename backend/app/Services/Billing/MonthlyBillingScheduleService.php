@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Billing;
 
 use App\Models\Enrollment;
+use App\Models\Invoice;
+use App\Support\Billing\InvoiceStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -30,21 +32,40 @@ final class MonthlyBillingScheduleService
     public function query(): Builder
     {
         return Enrollment::query()
-            ->whereHas('invoiceItems.invoice', fn (Builder $q) => $q->where('payment_type', 'monthly'))
+            // Billed monthly on this enrollment, or carried on from an earlier
+            // one (a monthly student's next course — EnrollmentService::continueMonthly()).
+            ->where(fn (Builder $q) => $q
+                ->whereHas('invoiceItems.invoice', fn (Builder $i) => $i->where('payment_type', 'monthly'))
+                ->orWhere('billing_months_before', '>', 0))
+            // An enrollment carried on to a new course is listed as that new one.
+            ->whereDoesntHave('continuation')
             ->with([
                 'student', 'schoolClass', 'coursePackage',
                 // Newest first, so the latest one is simply `->first()` —
                 // backs the "reprint invoice" action on the Monthly Invoice
                 // tab (see MonthlyInvoiceResource::toArray()).
                 'invoiceItems' => function ($query) {
-                    $query->whereHas('invoice', fn (Builder $q) => $q->where('payment_type', 'monthly'))
+                    $query->whereHas('invoice', fn (Builder $q) => self::counted($q))
                         ->with('invoice')
                         ->latest('id');
                 },
             ])
             ->withCount(['invoiceItems as monthly_invoices_count' => function (Builder $q) {
-                $q->whereHas('invoice', fn (Builder $q2) => $q2->where('payment_type', 'monthly'));
+                $q->whereHas('invoice', fn (Builder $q2) => self::counted($q2));
             }]);
+    }
+
+    /**
+     * A monthly invoice that counts as one month billed: a cancelled or
+     * void one doesn't, so voiding a "Next invoice" made by mistake puts
+     * the next payment back where it was.
+     *
+     * @param  Builder<Invoice>  $invoices
+     * @return Builder<Invoice>
+     */
+    public static function counted(Builder $invoices): Builder
+    {
+        return $invoices->where('payment_type', 'monthly')->whereNotIn('status', [InvoiceStatus::CANCELLED, InvoiceStatus::VOID]);
     }
 
     /**
@@ -63,8 +84,12 @@ final class MonthlyBillingScheduleService
 
     public function nextPaymentDate(Enrollment $enrollment): ?string
     {
-        return $enrollment->studyStart()?->copy()
-            ->addMonths(max(1, (int) $enrollment->monthly_invoices_count))
+        // Carried on from an earlier course: the cycle keeps its first start
+        // date, and the months billed before count too.
+        $start = $enrollment->billing_start_on ?? $enrollment->studyStart();
+
+        return $start?->copy()
+            ->addMonths(max(1, (int) $enrollment->monthly_invoices_count + (int) $enrollment->billing_months_before))
             ->toDateString();
     }
 

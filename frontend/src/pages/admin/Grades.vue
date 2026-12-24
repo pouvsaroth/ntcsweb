@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AddExamScoreModal from '@/components/admin/AddExamScoreModal.vue'
+import ContinueStudyModal from '@/components/admin/ContinueStudyModal.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -11,6 +12,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import { examScoresService, type ExamScoreEntry, type ExamScoreOption } from '@/services/examScores'
+import { monthlyStudentsService, type ContinuableStudent } from '@/services/monthlyStudents'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
 import { formatDate } from '@/utils/date'
@@ -121,8 +123,27 @@ const scoreModalFilters = computed(() => ({
   book_id: bookId.value,
 }))
 
-async function onScoresSaved() {
+async function onScoresSaved(scoredIds: number[] = []) {
   await load()
+  await offerContinue({ exam_application_ids: scoredIds })
+}
+
+// --- A monthly student who finished: Completed, or Studying a new course ----
+const continueOpen = ref(false)
+const continueStudents = ref<ContinuableStudent[]>([])
+const continueNotice = ref<string | null>(null)
+async function offerContinue(ids: { exam_application_ids?: number[] }) {
+  continueNotice.value = null
+  if (!ids.exam_application_ids?.length) return
+  try {
+    continueStudents.value = await monthlyStudentsService.continuable(ids)
+    continueOpen.value = continueStudents.value.length > 0
+  } catch {
+    // Nothing offered — they stay Completed, as before.
+  }
+}
+function onContinued(count: number) {
+  continueNotice.value = t('admin.continueStudy.done', { count })
 }
 
 // --- Make-up Exam checkbox (already-scored rows) ------------------------
@@ -289,6 +310,7 @@ onMounted(async () => {
     </div>
 
     <BaseAlert v-if="loadError" variant="danger" class="mb-4">{{ loadError }}</BaseAlert>
+    <BaseAlert v-if="continueNotice" variant="success" class="mb-4">{{ continueNotice }}</BaseAlert>
     <BaseAlert v-if="makeUpError" variant="danger" class="mb-4">{{ makeUpError }}</BaseAlert>
     <BaseAlert v-if="exportError" variant="danger" class="mb-4">{{ exportError }}</BaseAlert>
 
@@ -382,5 +404,6 @@ onMounted(async () => {
     </DataTable>
 
     <AddExamScoreModal v-model="scoreModalOpen" :filters="scoreModalFilters" @saved="onScoresSaved" />
+    <ContinueStudyModal v-model="continueOpen" :students="continueStudents" @saved="onContinued" />
   </div>
 </template>

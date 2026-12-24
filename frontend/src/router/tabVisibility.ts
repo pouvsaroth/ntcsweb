@@ -62,7 +62,7 @@ export const TAB_BARS: string[][] = [
   .concat([
     ['/admin/academic-programs', '/admin/academic-years', '/admin/course-packages', '/admin/books', '/admin/book-categories'],
     ['/admin/buildings', '/admin/classrooms'],
-    ['/admin/invoices', '/admin/invoices/monthly', '/admin/invoices/monthly-students', '/admin/invoices/left-owing', '/admin/invoices/discount-codes', '/admin/invoices/discount-students'],
+    ['/admin/invoices', '/admin/invoices/monthly', '/admin/invoices/left-owing', '/admin/invoices/discount-codes', '/admin/invoices/discount-students'],
     ['/admin/attendance', '/admin/attendance/summary', '/admin/attendance/sheet'],
     ['/admin/help/articles', '/admin/help/faq', '/admin/help/tickets', '/admin/help/contact'],
   ])

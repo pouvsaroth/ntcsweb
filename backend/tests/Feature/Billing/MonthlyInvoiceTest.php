@@ -134,4 +134,99 @@ class MonthlyInvoiceTest extends TestCase
 
         $this->getJson('/api/v1/monthly-invoices')->assertForbidden();
     }
+
+    private function enrollMonthly(string $start): Enrollment
+    {
+        $this->postJson('/api/v1/enrollments/package', [
+            'student_id' => Student::factory()->create()->id,
+            'class_id' => $this->computerEveningClass->id,
+            'course_package_id' => $this->msWordPackage->id,
+            'enrolled_at' => $start,
+            'fee_type' => 'monthly',
+        ])->assertCreated();
+
+        return Enrollment::query()->latest('id')->firstOrFail();
+    }
+
+    public function test_next_invoice_bills_the_next_month_and_moves_the_next_payment_on(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW, Permissions::INVOICES_CREATE]);
+        $this->setUpAcademicCatalog();
+        $enrollment = $this->enrollMonthly('2026-08-18');
+        $enrollment->update(['status' => Enrollment::STATUS_ACTIVE]);
+        $first = Invoice::query()->sole();
+
+        $created = $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$enrollment->id]])
+            ->assertCreated()->assertJsonCount(1, 'data.created')->assertJsonCount(0, 'data.failed')
+            ->json('data.created.0');
+        $this->assertSame('2026-09-18', $created['due_date']);
+
+        $invoice = Invoice::query()->with('items')->findOrFail($created['invoice_id']);
+        $this->assertSame('monthly', $invoice->payment_type);
+        $this->assertSame(['2026-09-18', '2026-10-17'], [$invoice->period_from->toDateString(), $invoice->period_to->toDateString()]);
+        $this->assertEquals((float) $first->items->sole()->unit_price, (float) $invoice->items->sole()->unit_price);
+        $this->assertSame($enrollment->id, (int) $invoice->items->sole()->reference_id);
+
+        $this->getJson('/api/v1/monthly-invoices')->assertOk()
+            ->assertJsonPath('data.0.monthly_invoices_count', 2)
+            ->assertJsonPath('data.0.next_payment_date', '2026-10-18')
+            ->assertJsonPath('data.0.latest_invoice_id', $invoice->id);
+
+        // Voiding it by mistake puts the next payment back.
+        $invoice->update(['status' => 'VOID']);
+        $this->getJson('/api/v1/monthly-invoices')->assertOk()->assertJsonPath('data.0.next_payment_date', '2026-09-18');
+    }
+
+    public function test_next_invoice_skips_a_student_who_stopped_and_still_bills_the_others(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW, Permissions::INVOICES_CREATE]);
+        $this->setUpAcademicCatalog();
+        $studying = $this->enrollMonthly('2026-08-18');
+        $studying->update(['status' => Enrollment::STATUS_ACTIVE]);
+        $stopped = $this->enrollMonthly('2026-08-20');
+        $stopped->update(['status' => Enrollment::STATUS_STOPPED]);
+
+        $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$studying->id, $stopped->id]])
+            ->assertCreated()
+            ->assertJsonPath('data.created.0.enrollment_id', $studying->id)
+            ->assertJsonPath('data.failed.0.enrollment_id', $stopped->id);
+
+        $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$stopped->id]])->assertUnprocessable();
+    }
+
+    public function test_next_invoice_needs_the_create_invoices_permission(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW]);
+        $this->setUpAcademicCatalog();
+        $enrollment = $this->enrollMonthly('2026-08-18');
+
+        $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$enrollment->id]])->assertForbidden();
+    }
+
+    public function test_payment_details_list_each_monthly_invoice_with_its_payments(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW, Permissions::INVOICES_CREATE]);
+        $this->setUpAcademicCatalog();
+        $enrollment = $this->enrollMonthly('2026-08-18');
+        $enrollment->update(['status' => Enrollment::STATUS_ACTIVE]);
+        $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$enrollment->id]])->assertCreated();
+        $voided = $this->postJson('/api/v1/monthly-invoices/next', ['enrollment_ids' => [$enrollment->id]])->assertCreated()->json('data.created.0.invoice_id');
+        Invoice::query()->whereKey($voided)->update(['status' => 'VOID']);
+
+        $data = $this->getJson("/api/v1/monthly-invoices/{$enrollment->id}/payments")->assertOk()->json('data');
+
+        $this->assertSame('2026-08-18', $data['start_date']);
+        $this->assertSame([1, 2, null], array_column($data['invoices'], 'month'));
+        $this->assertSame('2026-09-18', $data['invoices'][1]['due_date']);
+        // Month 1 (made at enrollment) is due on the start date, for one month.
+        $this->assertSame(['2026-08-18', '2026-08-18', '2026-09-17'], [$data['invoices'][0]['due_date'], $data['invoices'][0]['period_from'], $data['invoices'][0]['period_to']]);
+
+        // An older first invoice without them still shows them, worked out from the start date.
+        Invoice::query()->whereKey($data['invoices'][0]['id'])->update(['due_date' => null, 'period_from' => null, 'period_to' => null]);
+        $first = $this->getJson("/api/v1/monthly-invoices/{$enrollment->id}/payments")->json('data.invoices.0');
+        $this->assertSame(['2026-08-18', '2026-08-18', '2026-09-17'], [$first['due_date'], $first['period_from'], $first['period_to']]);
+        $this->assertSame('VOID', $data['invoices'][2]['status']);
+        $currency = $data['invoices'][0]['currency'];
+        $this->assertEquals($data['invoices'][0]['total'] + $data['invoices'][1]['total'], $data['totals'][$currency]['total']);
+    }
 }

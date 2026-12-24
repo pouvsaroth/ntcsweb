@@ -1065,11 +1065,14 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'adminNav.items.invoices' },
   },
   {
-    // Monthly students: students who pay by month and the courses they study, with dates.
+    // The old Monthly students tab (removed): a monthly student now goes on
+    // to a new course from Monthly Invoice ("New course") or after an exam.
     path: 'invoices/monthly-students',
-    name: 'admin.invoices.monthly-students',
-    component: () => import('@/pages/admin/MonthlyStudents.vue'),
-    meta: { permission: 'invoices.view', titleKey: 'adminNav.items.invoices' },
+    redirect: '/admin/invoices/monthly',
+  },
+  {
+    path: 'classes/monthly-students',
+    redirect: '/admin/invoices/monthly',
   },
   {
     // Left but still owes: students who left a course or the school with money still owed.

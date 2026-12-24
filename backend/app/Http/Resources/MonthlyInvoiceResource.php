@@ -33,7 +33,9 @@ class MonthlyInvoiceResource extends JsonResource
             'start_date' => $this->studyStart()?->toDateString(),
             'end_date' => $this->whenLoaded('schoolClass', fn () => $this->schoolClass?->end_date?->toDateString()),
             'status' => $this->status,
-            'monthly_invoices_count' => $this->monthly_invoices_count,
+            // Months billed so far, those on earlier courses it carried on from included.
+            'monthly_invoices_count' => (int) $this->monthly_invoices_count + (int) $this->billing_months_before,
+            'enrollments_code' => $this->enrollments_code,
             'next_payment_date' => $this->next_payment_date,
             // Backs the "reprint invoice" action — the most recent monthly
             // invoice actually issued for this enrollment, see

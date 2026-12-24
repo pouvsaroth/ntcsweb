@@ -167,6 +167,9 @@ final class AuditAction
 
     public const ENROLLMENT_TRANSFERRED = 'ENROLLMENT_TRANSFERRED';
 
+    // A monthly student finished one course and goes on to a new one in the same class.
+    public const ENROLLMENT_CONTINUED = 'ENROLLMENT_CONTINUED';
+
     public const PACKAGE_PRICE_CHANGED = 'PACKAGE_PRICE_CHANGED';
 
     // Base Data / Lookups — translations live in a child table, so a change

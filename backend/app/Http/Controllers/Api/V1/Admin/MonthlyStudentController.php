@@ -8,25 +8,25 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\CoursePackage;
 use App\Models\Enrollment;
-use App\Models\EnrollmentCourseAssignment;
+use App\Models\ExamApplication;
 use App\Models\Invoice;
-use App\Models\Student;
 use App\Models\User;
+use App\Services\Academic\EnrollmentService;
 use App\Support\Authorization\ClassAccess;
 use App\Support\Authorization\Permissions;
 use App\Support\Billing\InvoiceStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Invoices > Monthly students: every studying student who pays by month,
- * and the courses they study on that one monthly payment, each with a start
- * and end date (e.g. MS Word for two weeks, then Excel). See
- * EnrollmentCourseAssignment. Seeing the list needs invoices.view; adding,
- * changing or removing a course needs enrollments.update.
+ * Monthly students going on to a new course: after Not Exam or a score, or
+ * straight from Invoices > Monthly Invoice ("New course"), a student who pays
+ * by month can carry on in the same class as a new enrollment with its own
+ * Enrollment Code. Changing needs enrollments.update.
  */
 final class MonthlyStudentController extends Controller
 {
@@ -35,161 +35,107 @@ final class MonthlyStudentController extends Controller
 
     public function __construct(private readonly ClassAccess $access) {}
 
-    public function index(Request $request): JsonResponse
-    {
-        $this->authorize('viewAny', Invoice::class);
-        $user = $request->user();
-        $today = now()->toDateString();
-
-        $enrollments = Enrollment::query()
-            ->active()
-            ->whereHas('invoiceItems.invoice', fn (Builder $q) => $q
-                ->whereIn('payment_type', self::MONTHLY_TYPES)
-                ->whereNotIn('status', [InvoiceStatus::CANCELLED, InvoiceStatus::VOID]))
-            ->whereHas('student', function (Builder $student) use ($user) {
-                /** @var Builder<Student> $student */
-                $this->access->limitStudents($student, $user);
-            })
-            ->with([
-                'student:id,student_code,first_name,last_name,phone',
-                'schoolClass:id,name',
-                'coursePackage:id,name',
-                'courseAssignments' => fn ($q) => $q->with('coursePackage:id,name')->orderBy('start_date')->orderBy('id'),
-            ])
-            ->get();
-
-        $rows = $enrollments->map(function (Enrollment $e) use ($today) {
-            $current = $e->courseAssignments->filter(fn (EnrollmentCourseAssignment $a) => $a->covers($today))->sortByDesc('start_date')->first();
-
-            return [
-                'enrollment_id' => $e->id,
-                'student' => [
-                    'id' => $e->student->id,
-                    'student_code' => $e->student->student_code,
-                    'name' => $e->student->fullName(),
-                    'phone' => $e->student->phone,
-                ],
-                'course' => $e->coursePackage?->name,
-                'class' => $e->schoolClass?->name,
-                'study_start' => $e->studyStart()?->toDateString(),
-                'current_assignment_id' => $current?->id,
-                'assignments' => $e->courseAssignments->map(fn (EnrollmentCourseAssignment $a) => $this->assignment($a))->values(),
-            ];
-        })->sortBy(fn (array $r) => [$r['current_assignment_id'] === null ? 0 : 1, $r['student']['name']])->values();
-
-        $courses = CoursePackage::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])
-            ->map(fn (CoursePackage $p) => ['id' => $p->id, 'name' => $p->name]);
-
-        return ApiResponse::success($rows, meta: [
-            'total' => $rows->count(),
-            'without_course' => $rows->whereNull('current_assignment_id')->count(),
-            'courses' => $courses,
-        ]);
-    }
-
-    /** POST /monthly-students/{enrollment}/courses */
-    public function store(Request $request, Enrollment $enrollment): JsonResponse
-    {
-        $this->authorizeChange($request->user(), $enrollment);
-
-        if ($enrollment->status !== Enrollment::STATUS_ACTIVE || ! $this->paysMonthly($enrollment)) {
-            throw ValidationException::withMessages(['enrollment_id' => __('Only a studying student who pays by month can be given courses here.')]);
-        }
-
-        $data = $this->validated($request);
-        $this->ensureNoOverlap($enrollment, $data, null);
-
-        $assignment = $enrollment->courseAssignments()->create([...$data, 'created_by' => $request->user()->id]);
-
-        return ApiResponse::created($this->assignment($assignment->load('coursePackage:id,name')));
-    }
-
-    /** PUT /monthly-student-courses/{assignment} */
-    public function update(Request $request, EnrollmentCourseAssignment $assignment): JsonResponse
-    {
-        $this->authorizeChange($request->user(), $assignment->enrollment);
-
-        $data = $this->validated($request);
-        $this->ensureNoOverlap($assignment->enrollment, $data, $assignment->id);
-        $assignment->update($data);
-
-        return ApiResponse::success($this->assignment($assignment->fresh()->load('coursePackage:id,name')));
-    }
-
-    /** DELETE /monthly-student-courses/{assignment} */
-    public function destroy(Request $request, EnrollmentCourseAssignment $assignment): JsonResponse
-    {
-        $this->authorizeChange($request->user(), $assignment->enrollment);
-        $assignment->delete();
-
-        return ApiResponse::success(null);
-    }
-
     private function authorizeChange(User $user, Enrollment $enrollment): void
     {
         abort_unless($user->hasPermission(Permissions::ENROLLMENTS_UPDATE), 403);
         abort_unless($this->access->canSeeStudent($user, $enrollment->student), 403);
     }
 
-    private function paysMonthly(Enrollment $enrollment): bool
+    /**
+     * Pays by month: a monthly invoice on this enrollment, or the monthly
+     * billing carried on from an earlier course (billing_months_before).
+     *
+     * @param  Builder<Enrollment>  $q
+     */
+    private function whereMonthly(Builder $q): void
     {
-        return $enrollment->invoiceItems()->whereHas('invoice', fn (Builder $q) => $q
+        $q->whereHas('invoiceItems.invoice', fn (Builder $i) => $i
             ->whereIn('payment_type', self::MONTHLY_TYPES)
-            ->whereNotIn('status', [InvoiceStatus::CANCELLED, InvoiceStatus::VOID]))->exists();
-    }
-
-    /** @return array{course_package_id:int, start_date:string, end_date:?string, note:?string} */
-    private function validated(Request $request): array
-    {
-        $data = $request->validate([
-            'course_package_id' => ['required', 'integer', Rule::exists('tenant.course_packages', 'id')->whereNull('deleted_at')],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'note' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        return [
-            'course_package_id' => (int) $data['course_package_id'],
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'] ?? null,
-            'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
-        ];
+            ->whereNotIn('status', [InvoiceStatus::CANCELLED, InvoiceStatus::VOID]))
+            ->orWhere('billing_months_before', '>', 0);
     }
 
     /**
-     * One course at a time: a period may not overlap another of the same
-     * enrollment (an open end counts as "until further notice").
-     *
-     * @param  array{start_date:string, end_date:?string}  $data
+     * GET /monthly-students/continuable?enrollment_ids[]=… (or
+     * exam_application_ids[]=…, from Grades) — of these
+     * enrollments (just scored, or marked Not Exam), the ones of students
+     * who pay by month and could go on to a new course in the same class,
+     * each with the courses of its class's program to choose from.
      */
-    private function ensureNoOverlap(Enrollment $enrollment, array $data, ?int $ignoreId): void
+    public function continuable(Request $request): JsonResponse
     {
-        $clash = $enrollment->courseAssignments()
-            ->with('coursePackage:id,name')
-            ->when($ignoreId !== null, fn ($q) => $q->whereKeyNot($ignoreId))
-            ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $data['start_date']))
-            ->when($data['end_date'] !== null, fn ($q) => $q->whereDate('start_date', '<=', $data['end_date']))
-            ->orderBy('start_date')
-            ->first();
-
-        if ($clash !== null) {
-            throw ValidationException::withMessages(['start_date' => __('These dates overlap :course (:from – :to). End that course first or pick other dates.', [
-                'course' => $clash->coursePackage?->name ?? '—',
-                'from' => $clash->start_date->format('d-m-Y'),
-                'to' => $clash->end_date?->format('d-m-Y') ?? __('no end date'),
-            ])]);
+        $this->authorize('viewAny', Invoice::class);
+        $data = $request->validate([
+            'enrollment_ids' => ['required_without:exam_application_ids', 'array', 'max:500'],
+            'enrollment_ids.*' => ['integer'],
+            'exam_application_ids' => ['required_without:enrollment_ids', 'array', 'max:500'],
+            'exam_application_ids.*' => ['integer'],
+        ]);
+        $ids = [
+            ...($data['enrollment_ids'] ?? []),
+            ...ExamApplication::query()->whereKey($data['exam_application_ids'] ?? [])->whereNotNull('enrollment_id')->pluck('enrollment_id')->all(),
+        ];
+        $user = $request->user();
+        if (! $user->hasPermission(Permissions::ENROLLMENTS_UPDATE)) {
+            return ApiResponse::success([]);
         }
+
+        $rows = Enrollment::query()
+            ->whereKey($ids)
+            ->whereIn('status', [Enrollment::STATUS_ACTIVE, Enrollment::STATUS_EXAM_READY, Enrollment::STATUS_COMPLETED])
+            ->where(fn (Builder $q) => $this->whereMonthly($q))
+            ->whereDoesntHave('continuation')
+            ->with(['student', 'schoolClass', 'coursePackage'])
+            ->get()
+            ->filter(fn (Enrollment $e) => $this->access->canSeeStudent($user, $e->student));
+
+        $programs = $rows->pluck('schoolClass.academic_program_id')->filter()->unique()->all();
+        $courses = CoursePackage::query()->where('is_active', true)->whereIn('academic_program_id', $programs)
+            ->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'academic_program_id'])->groupBy('academic_program_id');
+
+        return ApiResponse::success($rows->map(fn (Enrollment $e) => [
+            'enrollment_id' => $e->id,
+            'enrollments_code' => $e->enrollments_code,
+            'student' => ['id' => $e->student->id, 'name' => $e->student->fullName(), 'student_code' => $e->student->student_code],
+            'course' => $e->coursePackage?->name,
+            'course_package_id' => $e->course_package_id,
+            'class' => $e->schoolClass?->name,
+            'courses' => ($courses[$e->schoolClass?->academic_program_id] ?? collect())->map(fn (CoursePackage $p) => ['id' => $p->id, 'name' => $p->name])->values(),
+        ])->values());
     }
 
-    /** @return array<string, mixed> */
-    private function assignment(EnrollmentCourseAssignment $a): array
+    /**
+     * POST /monthly-students/continue — "Studying": each student goes on to
+     * a new course in the same class, as a new enrollment with its own
+     * Enrollment Code (EnrollmentService::continueMonthly()).
+     */
+    public function continue(Request $request, EnrollmentService $enrollments): JsonResponse
     {
-        return [
-            'id' => $a->id,
-            'course_package' => $a->coursePackage !== null ? ['id' => $a->coursePackage->id, 'name' => $a->coursePackage->name] : null,
-            'start_date' => $a->start_date->toDateString(),
-            'end_date' => $a->end_date?->toDateString(),
-            'note' => $a->note,
-        ];
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:200'],
+            'items.*.enrollment_id' => ['required', 'integer', 'distinct', Rule::exists('tenant.enrollments', 'id')],
+            'items.*.course_package_id' => ['required', 'integer', Rule::exists('tenant.course_packages', 'id')],
+            'items.*.start_on' => ['required', 'date'],
+        ]);
+
+        // All or none: one student who can't go on stops the whole save.
+        $made = DB::connection('tenant')->transaction(function () use ($data, $request, $enrollments) {
+            $made = [];
+            foreach ($data['items'] as $i => $item) {
+                $old = Enrollment::query()->with('student')->findOrFail($item['enrollment_id']);
+                $this->authorizeChange($request->user(), $old);
+                try {
+                    $new = $enrollments->continueMonthly($old, (int) $item['course_package_id'], $item['start_on'], $request->user());
+                } catch (ValidationException $e) {
+                    // Say which student it was about.
+                    throw ValidationException::withMessages(["items.{$i}" => $old->student?->fullName().': '.collect($e->errors())->flatten()->first()]);
+                }
+                $made[] = ['enrollment_id' => $new->id, 'enrollments_code' => $new->enrollments_code, 'continues_enrollment_id' => $old->id, 'course' => $new->coursePackage?->name];
+            }
+
+            return $made;
+        });
+
+        return ApiResponse::created($made);
     }
 }

@@ -1,42 +1,21 @@
-import { apiDelete, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
+import { apiGet, apiPost } from '@/services/http'
 
-/** Invoices > Monthly students (backend: MonthlyStudentController). */
-export interface MonthlyCourseAssignment {
-  id: number
-  course_package: { id: number; name: string } | null
-  start_date: string
-  /** null = still studying it. */
-  end_date: string | null
-  note: string | null
-}
-
-export interface MonthlyStudent {
+/** A monthly student who just finished a course and could go on to a new one (backend MonthlyStudentController::continuable). */
+export interface ContinuableStudent {
   enrollment_id: number
-  student: { id: number; student_code: string | null; name: string; phone: string | null }
-  /** The course they enrolled (and pay) for, and their class. */
+  enrollments_code: string | null
+  student: { id: number; name: string; student_code: string | null }
   course: string | null
+  course_package_id: number | null
   class: string | null
-  study_start: string | null
-  /** The assignment studied today, if any. */
-  current_assignment_id: number | null
-  assignments: MonthlyCourseAssignment[]
-}
-
-export interface MonthlyCourseInput {
-  course_package_id: number
-  start_date: string
-  end_date: string | null
-  note: string | null
+  /** The courses of the class's program to choose from. */
+  courses: { id: number; name: string }[]
 }
 
 export const monthlyStudentsService = {
-  async list(): Promise<{ rows: MonthlyStudent[]; courses: { id: number; name: string }[] }> {
-    const result = await apiGetWithMeta<MonthlyStudent[]>('/monthly-students')
-    const meta = (result.meta ?? {}) as { courses?: { id: number; name: string }[] }
-    return { rows: result.data, courses: meta.courses ?? [] }
-  },
-  create: (enrollmentId: number, input: MonthlyCourseInput) =>
-    apiPost<MonthlyCourseAssignment>(`/monthly-students/${enrollmentId}/courses`, input),
-  update: (id: number, input: MonthlyCourseInput) => apiPut<MonthlyCourseAssignment>(`/monthly-student-courses/${id}`, input),
-  remove: (id: number) => apiDelete(`/monthly-student-courses/${id}`),
+  continuable: (ids: { enrollment_ids?: number[]; exam_application_ids?: number[] }) =>
+    apiGet<ContinuableStudent[]>('/monthly-students/continuable', { params: ids }),
+  continue: (items: { enrollment_id: number; course_package_id: number; start_on: string }[]) =>
+    apiPost<{ enrollment_id: number; enrollments_code: string; continues_enrollment_id: number; course: string | null }[]>('/monthly-students/continue', { items }),
+
 }
