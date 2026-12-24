@@ -57,13 +57,15 @@ class ExamCertificateTest extends TestCase
         $second = $this->scoredApplication(88);
         $waiting = $this->scoredApplication(87);
 
+        $today = now()->toDateString();
+
         $this->postJson('/api/v1/exam-applications/photo-received', [
             'ids' => [$first->id, $second->id],
-            'received_date' => now()->toDateString(),
+            'received_date' => $today,
             'remark' => '4x6 photo, 2 copies',
         ])->assertOk();
 
-        $this->assertSame(now()->toDateString(), $first->fresh()->photo_received_date->toDateString());
+        $this->assertSame($today, $first->fresh()->photo_received_date->toDateString());
         $this->assertSame('4x6 photo, 2 copies', $second->fresh()->photo_received_remark);
         $this->assertSame($admin->id, (int) $second->fresh()->photo_received_by);
         $this->assertNull($waiting->fresh()->photo_received_date);
@@ -95,13 +97,15 @@ class ExamCertificateTest extends TestCase
         $issued = $this->scoredApplication(90);
         $waiting = $this->scoredApplication(88);
 
+        $today = now()->toDateString();
+
         $this->postJson('/api/v1/exam-applications/certificate-issued', [
             'ids' => [$issued->id],
-            'issued_date' => now()->toDateString(),
+            'issued_date' => $today,
             'remark' => 'Collected by parent',
         ])->assertOk()->assertJsonPath('data.0.certificate_issued_remark', 'Collected by parent');
 
-        $this->assertSame(now()->toDateString(), $issued->fresh()->certificate_issued_date->toDateString());
+        $this->assertSame($today, $issued->fresh()->certificate_issued_date->toDateString());
         $this->assertSame($admin->id, (int) $issued->fresh()->certificate_issued_by);
         $this->assertNull($waiting->fresh()->certificate_issued_date);
 
@@ -116,14 +120,16 @@ class ExamCertificateTest extends TestCase
         $admin = $this->actingAsAdminWithPermissions([Permissions::EXAM_APPLICATIONS_VIEW, Permissions::EXAM_APPLICATIONS_UPDATE]);
         $application = $this->scoredApplication(90);
 
+        $today = now()->toDateString();
+
         $this->postJson('/api/v1/exam-applications/certificate-issued', [
             'ids' => [$application->id],
-            'issued_date' => now()->toDateString(),
+            'issued_date' => $today,
             'temporary' => true,
-        ])->assertOk()->assertJsonPath('data.0.temporary_issued_date', now()->toDateString());
+        ])->assertOk()->assertJsonPath('data.0.temporary_issued_date', $today);
 
         $fresh = $application->fresh();
-        $this->assertSame(now()->toDateString(), $fresh->temporary_issued_date->toDateString());
+        $this->assertSame($today, $fresh->temporary_issued_date->toDateString());
         $this->assertSame($admin->id, (int) $fresh->temporary_issued_by);
         $this->assertNull($fresh->certificate_issued_date);
     }
