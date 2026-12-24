@@ -14,6 +14,7 @@ import { partyStockTabs } from '@/router/partyStockTabs'
 import { partyStructureTabs } from '@/router/partyStructureTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
+import { studentEvaluationTabs } from '@/router/studentEvaluationTabs'
 import { canOpenProfessionalDevelopmentTab, professionalDevelopmentTabs } from '@/router/professionalDevelopmentTabs'
 import { frontOfficeTabs } from '@/router/frontOfficeTabs'
 import { marketingTabs } from '@/router/marketingTabs'
@@ -426,6 +427,19 @@ const adminRoutes: RouteRecordRaw[] = [
     name: 'admin.my-feedback',
     component: () => import('@/pages/admin/MyFeedback.vue'),
     meta: { titleKey: 'studentNav.myRequest', studentAllowed: true },
+  },
+  {
+    // Student evaluation: the open rounds for this student, and answering one.
+    path: 'my-evaluations',
+    name: 'admin.my-evaluations',
+    component: () => import('@/pages/admin/MyEvaluations.vue'),
+    meta: { titleKey: 'studentNav.evaluation', studentAllowed: true },
+  },
+  {
+    path: 'my-evaluations/:id',
+    name: 'admin.my-evaluations.answer',
+    component: () => import('@/pages/admin/MyEvaluationAnswer.vue'),
+    meta: { titleKey: 'studentNav.evaluation', studentAllowed: true },
   },
   {
     path: 'my-exam-applications',
@@ -953,6 +967,27 @@ const adminRoutes: RouteRecordRaw[] = [
       { path: 'manager-assessment', name: 'admin.performance.manager-assessment', component: () => import('@/pages/admin/performance/AssessmentPage.vue'), props: { side: 'manager' } },
       { path: 'scores', name: 'admin.performance.scores', component: () => import('@/pages/admin/performance/PerformanceScores.vue') },
       { path: 'promotions', name: 'admin.performance.promotions', component: () => import('@/pages/admin/performance/PromotionRecommendations.vue') },
+    ],
+  },
+  {
+    // Student evaluation: tabs as child routes (see StudentEvaluationLayout.vue / studentEvaluationTabs.ts).
+    path: 'student-evaluations',
+    component: () => import('@/pages/admin/studentEvaluation/StudentEvaluationLayout.vue'),
+    meta: { titleKey: 'adminNav.items.studentEvaluation' },
+    children: [
+      {
+        path: '',
+        name: 'admin.student-evaluations',
+        redirect: () => {
+          const auth = useAuthStore()
+          return (auth.orderTabs(studentEvaluationTabs).find((tab) => auth.tabInBar(tab.to) && auth.can(tab.permission)) ?? studentEvaluationTabs[0]!).to
+        },
+      },
+      { path: 'rounds', name: 'admin.student-evaluations.rounds', component: () => import('@/pages/admin/studentEvaluation/EvaluationRounds.vue') },
+      { path: 'rounds/:id', name: 'admin.student-evaluations.results', component: () => import('@/pages/admin/studentEvaluation/EvaluationResults.vue') },
+      { path: 'forms', name: 'admin.student-evaluations.forms', component: () => import('@/pages/admin/studentEvaluation/EvaluationForms.vue') },
+      { path: 'services', name: 'admin.student-evaluations.services', component: () => import('@/pages/admin/studentEvaluation/EvaluationServices.vue') },
+      { path: 'my-results', name: 'admin.student-evaluations.my-results', component: () => import('@/pages/admin/studentEvaluation/MyEvaluationResults.vue') },
     ],
   },
   {

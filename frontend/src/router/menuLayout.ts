@@ -22,6 +22,7 @@ import { marketingTabs } from '@/router/marketingTabs'
 import { organizationTabs } from '@/router/organizationTabs'
 import { payrollTabs } from '@/router/payrollTabs'
 import { performanceTabs } from '@/router/performanceTabs'
+import { studentEvaluationTabs } from '@/router/studentEvaluationTabs'
 import { professionalDevelopmentTabs } from '@/router/professionalDevelopmentTabs'
 import { recruitmentTabs } from '@/router/recruitmentTabs'
 import { schoolSetupTabs } from '@/router/schoolSetupTabs'
@@ -116,6 +117,7 @@ export const TAB_CATALOG: TabBar[] = [
   bar('adminNav.items.leaveManagement', leaveTabs),
   bar('adminNav.items.payroll', payrollTabs),
   bar('adminNav.items.performance', performanceTabs),
+  bar('adminNav.items.studentEvaluation', studentEvaluationTabs),
   bar('adminNav.items.professionalDevelopment', professionalDevelopmentTabs),
   bar('adminNav.items.invoices', [
     { to: '/admin/invoices', labelKey: 'admin.invoices.title', permission: 'invoices.view' },

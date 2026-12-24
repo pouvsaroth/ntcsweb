@@ -1265,6 +1265,18 @@ final class Permissions
 
     public const STUDENT_FEEDBACK_REPLY = 'student-feedback.reply';
 
+    // Student Evaluation — students rate the school, their teachers, course
+    // and services in rounds. Answering needs no permission (identity-gated
+    // in MyStudentEvaluationController), nor does a teacher seeing their own
+    // results (MyStudentEvaluationResultController). view: rounds and results
+    // without names; manage: forms, services and rounds; view-names: who
+    // answered what, and who hasn't answered yet.
+    public const STUDENT_EVALUATIONS_VIEW = 'student-evaluations.view';
+
+    public const STUDENT_EVALUATIONS_MANAGE = 'student-evaluations.manage';
+
+    public const STUDENT_EVALUATIONS_VIEW_NAMES = 'student-evaluations.view-names';
+
     // System.
     public const AUDIT_LOGS_VIEW = 'audit-logs.view';
 
@@ -2027,6 +2039,11 @@ final class Permissions
                 self::STUDENT_FEEDBACK_VIEW => "View students' requests and comments",
                 self::STUDENT_FEEDBACK_REPLY => 'Reply to requests and comments',
             ],
+            'Student Evaluation' => [
+                self::STUDENT_EVALUATIONS_VIEW => 'View evaluation rounds and results (without names)',
+                self::STUDENT_EVALUATIONS_MANAGE => 'Manage evaluation forms, services and rounds',
+                self::STUDENT_EVALUATIONS_VIEW_NAMES => 'See which student gave which answer',
+            ],
             'Exam Applications' => [
                 self::EXAM_APPLICATIONS_VIEW => "View students' exam applications",
                 self::EXAM_APPLICATIONS_CREATE => 'Create exam applications',
@@ -2345,6 +2362,9 @@ final class Permissions
                 self::DATABASE_BACKUPS_DOWNLOAD,
                 self::STUDENT_FEEDBACK_VIEW,
                 self::STUDENT_FEEDBACK_REPLY,
+                self::STUDENT_EVALUATIONS_VIEW,
+                self::STUDENT_EVALUATIONS_MANAGE,
+                self::STUDENT_EVALUATIONS_VIEW_NAMES,
                 self::EXAM_APPLICATIONS_VIEW,
                 self::EXAM_APPLICATIONS_CREATE,
                 self::EXAM_APPLICATIONS_UPDATE,

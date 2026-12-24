@@ -57,6 +57,7 @@ type Action =
   | 'run'
   | 'receive'
   | 'issue'
+  | 'seeNames'
 
 /**
  * The same section headings as AdminSidebar.vue's own adminNav.ts, so a
@@ -498,6 +499,11 @@ const MODULES: ModuleEntry[] = [
   { name: 'Contact messages', group: 'Communication', actions: { view: 'contact-messages.view' } },
   { name: 'Notifications', group: 'Communication', actions: { view: 'notifications.view' } },
   { name: 'Student feedback', group: 'Communication', actions: { view: 'student-feedback.view', reply: 'student-feedback.reply' } },
+  { name: 'Student evaluation', group: 'Communication', parent: 'Student evaluation', menu: true, actions: { view: 'student-evaluations.view', manage: 'student-evaluations.manage', seeNames: 'student-evaluations.view-names' } },
+  tab('Communication', 'Student evaluation', 'Rounds', '/admin/student-evaluations/rounds', ['student-evaluations.view']),
+  tab('Communication', 'Student evaluation', 'Forms', '/admin/student-evaluations/forms', ['student-evaluations.view']),
+  tab('Communication', 'Student evaluation', 'Services', '/admin/student-evaluations/services', ['student-evaluations.view']),
+  tab('Communication', 'Student evaluation', 'My results', '/admin/student-evaluations/my-results', ['my-requests.view']),
 
   // ── Settings ──
   // Sidebar order: School Documents, Settings, Telegram groups (each its own permissions since 2026-11-07).
@@ -540,7 +546,7 @@ const COLUMNS: Action[] = [
   'view', 'create', 'update', 'delete', 'approve', 'reject', 'pay', 'cancel', 'deactivate', 'export', 'send', 'assign',
   'return', 'transfer', 'table', 'note', 'responsibleStaff', 'retire', 'dispose', 'lost', 'found', 'resolve', 'complete',
   'status', 'manage', 'reply', 'close', 'translations', 'languages', 'manageAll', 'request', 'enter', 'run',
-  'receive', 'issue',
+  'receive', 'issue', 'seeNames',
 ]
 
 const isEditing = computed(() => props.role != null)
