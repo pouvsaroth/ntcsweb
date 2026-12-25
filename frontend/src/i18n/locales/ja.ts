@@ -3035,6 +3035,7 @@ const ja: MessageSchema = {
       message: 'このセクションはナビゲーションに組み込み済みで準備は整っています。バックエンドの対応する機能は今後のフェーズで提供されます。',
     },
     exams: {
+      searchStudent: '名前・学生コード・電話・登録コードで検索',
       exportImage: '画像として書き出す',
       exportedOn: '書き出し日',
       exportImageFailed: '画像を書き出せませんでした。',

@@ -3039,6 +3039,7 @@ const en = {
         'This section is wired up in the navigation and ready to go — the backend endpoints for it land in a later phase.',
     },
     exams: {
+      searchStudent: 'Search name, student code, phone or enrollment code',
       exportImage: 'Export to Image',
       exportedOn: 'Exported on',
       exportImageFailed: 'Could not export the image.',

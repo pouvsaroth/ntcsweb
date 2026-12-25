@@ -128,6 +128,18 @@ class MonthlyInvoiceTest extends TestCase
         $response->assertJsonCount(0, 'data');
     }
 
+    public function test_a_student_who_completed_or_stopped_drops_off_the_monthly_list(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW]);
+        $this->setUpAcademicCatalog();
+        $studying = $this->enrollMonthly('2026-08-18');
+        $studying->update(['status' => Enrollment::STATUS_ACTIVE]);
+        $this->enrollMonthly('2026-08-18')->update(['status' => Enrollment::STATUS_COMPLETED]);
+        $this->enrollMonthly('2026-08-18')->update(['status' => Enrollment::STATUS_STOPPED]);
+
+        $this->assertSame([$studying->id], array_column($this->getJson('/api/v1/monthly-invoices')->assertOk()->json('data'), 'id'));
+    }
+
     public function test_viewing_the_monthly_invoice_list_requires_the_invoices_view_permission(): void
     {
         $this->actingAsAdminWithPermissions([]);

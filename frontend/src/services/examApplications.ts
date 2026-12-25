@@ -134,6 +134,7 @@ export const examApplicationsService = {
         page: query.page,
         per_page: query.per_page,
         sort: query.sort,
+        ...(query.search ? { search: query.search } : {}),
         filter: opts.studentId ? { ...query.filter, student_id: String(opts.studentId) } : query.filter,
         ...(opts.awaitingAction ? { awaiting_action: '1' } : {}),
         // The Approvals queue's view — see ApprovalFlowProgress.

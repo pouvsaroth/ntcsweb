@@ -55,6 +55,24 @@ class AdminExamApplicationCrudTest extends TestCase
         $response->assertJsonPath('data.exam_application', null);
     }
 
+    public function test_the_list_can_be_searched_by_student_name_code_phone_or_enrollment_code(): void
+    {
+        $this->actingAsAdminWithPermissions([Permissions::EXAM_APPLICATIONS_VIEW]);
+        $class = SchoolClass::factory()->create();
+        $phan = Student::factory()->create(['first_name' => 'អេងលាភ', 'last_name' => 'ផាន', 'english_name' => 'PHAN ENGLEAP', 'student_code' => 'NTS-000936', 'phone' => '012345678']);
+        $other = Student::factory()->create(['first_name' => 'Dara', 'last_name' => 'Sok', 'english_name' => 'SOK DARA', 'student_code' => 'NTS-000500', 'phone' => '099888777']);
+        $phanEnrollment = Enrollment::factory()->forClass($class)->forStudent($phan)->create(['enrollments_code' => 'NTS-000936-01']);
+        $otherEnrollment = Enrollment::factory()->forClass($class)->forStudent($other)->create(['enrollments_code' => 'NTS-000500-01']);
+        $mine = ExamApplication::factory()->forStudent($phan)->forEnrollment($phanEnrollment)->create();
+        ExamApplication::factory()->forStudent($other)->forEnrollment($otherEnrollment)->create();
+
+        foreach (['ផាន អេងលាភ', 'englEAP', 'NTS-000936', '012345', '000936-01'] as $term) {
+            $ids = array_column($this->getJson('/api/v1/exam-applications?'.http_build_query(['search' => $term]))->assertOk()->json('data'), 'id');
+            $this->assertSame([$mine->id], $ids, "search: {$term}");
+        }
+        $this->assertCount(2, $this->getJson('/api/v1/exam-applications')->json('data'));
+    }
+
     public function test_looking_up_an_unknown_enrollment_code_fails(): void
     {
         $this->actingAsAdminWithPermissions([Permissions::EXAM_APPLICATIONS_VIEW]);

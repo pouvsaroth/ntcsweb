@@ -40,7 +40,7 @@ const statusFilter = ref<ExamApplicationStatus | '' | typeof AWAITING_ACTION>(AW
 
 const perPageOptions = [10, 25, 50, 100]
 
-const { items, meta, loading, error, perPage, sort, setPage, setFilter, fetch } = usePaginatedResource<ExamApplication>((query) =>
+const { items, meta, loading, error, perPage, sort, setPage, setFilter, setSearch, fetch } = usePaginatedResource<ExamApplication>((query) =>
   examApplicationsService.list(query, { awaitingAction: statusFilter.value === AWAITING_ACTION }),
 )
 
@@ -293,8 +293,15 @@ function openApplicationForm(enrollmentCode: string | null = null) {
         {{ t('common.remove') }}
       </BaseButton>
 
+      <input
+        type="search"
+        :placeholder="t('admin.exams.searchStudent')"
+        :aria-label="t('admin.exams.searchStudent')"
+        class="ml-auto block w-full max-w-xs rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
+        @input="setSearch(($event.target as HTMLInputElement).value)"
+      />
       <BaseSelect
-        class="ml-auto w-48"
+        class="w-48"
         :model-value="statusFilter"
         :options="statusFilterOptions"
         @update:model-value="onStatusFilterChange"

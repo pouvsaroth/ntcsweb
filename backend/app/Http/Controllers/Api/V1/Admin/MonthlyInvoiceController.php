@@ -31,11 +31,24 @@ final class MonthlyInvoiceController extends Controller
 {
     public function __construct(private readonly MonthlyBillingScheduleService $schedule) {}
 
+    /** Enrollment statuses that are no longer studying. */
+    private const FINISHED = [
+        Enrollment::STATUS_COMPLETED,
+        Enrollment::STATUS_STOPPED,
+        Enrollment::STATUS_DROPPED,
+        Enrollment::STATUS_ABANDONED,
+    ];
+
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Invoice::class);
 
-        $enrollments = ApiQuery::for($this->schedule->query(), $request)
+        // Only students still studying: one who completed (and didn't go on
+        // to a new course), stopped, dropped or abandoned drops off the list.
+        // If they come back, they enroll again, e.g. by term.
+        $query = $this->schedule->query()->whereNotIn('status', self::FINISHED);
+
+        $enrollments = ApiQuery::for($query, $request)
             ->filterable(['status', 'student_id', 'class_id'])
             ->sortable(['enrolled_at', 'created_at'], default: '-enrolled_at')
             ->paginate();

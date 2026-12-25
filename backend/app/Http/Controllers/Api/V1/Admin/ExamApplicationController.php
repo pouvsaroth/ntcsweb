@@ -106,6 +106,22 @@ final class ExamApplicationController extends Controller
             }
         }
 
+        // ?search= — the student: name (either order, Khmer or other name),
+        // student code, phone, or the Enrollment Code.
+        $term = trim((string) $request->query('search', ''));
+        if ($term !== '') {
+            $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($term)).'%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->whereHas('student', fn (Builder $s) => $s
+                    ->whereRaw("LOWER(CONCAT_WS(' ', last_name, first_name)) LIKE ?", [$like])
+                    ->orWhereRaw("LOWER(CONCAT_WS(' ', first_name, last_name)) LIKE ?", [$like])
+                    ->orWhereRaw('LOWER(english_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(student_code) LIKE ?', [$like])
+                    ->orWhere('phone', 'like', $like))
+                    ->orWhereHas('enrollment', fn (Builder $e) => $e->whereRaw('LOWER(enrollments_code) LIKE ?', [$like]));
+            });
+        }
+
         // Rows with no exam date yet always go last when sorting by exam
         // date — Postgres would put them first on a descending sort (an
         // ascending one, the Exams tab's own, already puts them last).
