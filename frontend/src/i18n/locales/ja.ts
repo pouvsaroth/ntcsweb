@@ -5652,6 +5652,8 @@ const ja: MessageSchema = {
       loadFailed: '生徒を読み込めませんでした。',
     },
     discountCodes: {
+      scopePersonal: '個人割引',
+      scopeGeneral: '一般割引',
       assign: {
         open: '生徒に割引を割り当て',
         title: '生徒に割引を割り当て',

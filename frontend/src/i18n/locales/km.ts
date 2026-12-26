@@ -5652,6 +5652,8 @@ const km: MessageSchema = {
       loadFailed: 'មិនអាចផ្ទុកសិស្សបានទេ។',
     },
     discountCodes: {
+      scopePersonal: 'បញ្ចុះតម្លៃផ្ទាល់ខ្លួន',
+      scopeGeneral: 'បញ្ចុះតម្លៃទូទៅ',
       assign: {
         open: 'ផ្តល់ការបញ្ចុះតម្លៃឱ្យសិស្ស',
         title: 'ផ្តល់ការបញ្ចុះតម្លៃឱ្យសិស្ស',

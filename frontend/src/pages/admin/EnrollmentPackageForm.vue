@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import DiscountScopeRadio from '@/components/admin/DiscountScopeRadio.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -11,7 +12,7 @@ import { academicProgramsService, type AcademicProgram } from '@/services/academ
 import { classesService, type SchoolClass } from '@/services/classes'
 import { coursePackagesService, type CoursePackage } from '@/services/coursePackages'
 import { enrollmentsService, type FeeType } from '@/services/enrollments'
-import { discountCodesService, type AvailableDiscountCode, type DiscountCodeCheck } from '@/services/discountCodes'
+import { discountCodesService, type AvailableDiscountCode, type DiscountCodeCheck, type DiscountScope } from '@/services/discountCodes'
 import { paymentMethods, type PaymentMethodValue } from '@/services/payments'
 import { studentsService, type Student } from '@/services/students'
 import TaskProgressOverlay from '@/components/ui/TaskProgressOverlay.vue'
@@ -83,6 +84,9 @@ const appliedCode = ref<DiscountCodeCheck | null>(null)
 const checkingCode = ref(false)
 const codeError = ref<string | null>(null)
 const availableCodes = ref<AvailableDiscountCode[]>([])
+// Personal (the codes the school gave this student) or General (every main
+// code). Opens on Personal when the student has codes of their own.
+const codeScope = ref<DiscountScope>('general')
 const codePick = ref('')
 const codeOptions = computed(() => [
   { value: '', label: t('admin.discountCodes.noDiscount') },
@@ -95,9 +99,28 @@ const codeOptions = computed(() => [
 async function loadAvailableCodes() {
   availableCodes.value = []
   codePick.value = ''
+  codeScope.value = 'general'
   if (!selectedStudent.value) return
   try {
-    availableCodes.value = await discountCodesService.available(selectedStudent.value.id)
+    const own = await discountCodesService.available(selectedStudent.value.id, 'personal')
+    if (own.length) {
+      codeScope.value = 'personal'
+      availableCodes.value = own
+    } else {
+      availableCodes.value = await discountCodesService.available(selectedStudent.value.id, 'general')
+    }
+  } catch {
+    availableCodes.value = []
+  }
+}
+
+async function changeCodeScope(next: DiscountScope) {
+  pickCode('')
+  codeScope.value = next
+  availableCodes.value = []
+  if (!selectedStudent.value) return
+  try {
+    availableCodes.value = await discountCodesService.available(selectedStudent.value.id, next)
   } catch {
     availableCodes.value = []
   }
@@ -632,6 +655,13 @@ onMounted(async () => {
               <span class="font-semibold text-neutral-800">{{ formatMoney(fee, invoiceCurrency) }}</span>
             </div>
 
+            <DiscountScopeRadio
+              v-if="selectedStudent"
+              :model-value="codeScope"
+              name="enrollment-discount-scope"
+              :disabled="checkingCode"
+              @update:model-value="changeCodeScope"
+            />
             <BaseSelect
               :model-value="codePick"
               :options="codeOptions"

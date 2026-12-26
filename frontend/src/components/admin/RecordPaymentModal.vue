@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import DiscountScopeRadio from '@/components/admin/DiscountScopeRadio.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -9,7 +10,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import TaskProgressOverlay from '@/components/ui/TaskProgressOverlay.vue'
 import { useInvoicePrint } from '@/composables/useInvoicePrint'
-import { discountCodesService, type AvailableDiscountCode, type DiscountCodeCheck } from '@/services/discountCodes'
+import { discountCodesService, type AvailableDiscountCode, type DiscountCodeCheck, type DiscountScope } from '@/services/discountCodes'
 import { invoicesService, type Invoice } from '@/services/invoices'
 import { paymentMethods, type PaymentMethodValue } from '@/services/payments'
 import { ApiRequestError } from '@/types/api'
@@ -51,6 +52,22 @@ const form = reactive({
 // (or every active code when they have none); the amount comes from the
 // code and cannot be typed.
 const codes = ref<AvailableDiscountCode[]>([])
+// Personal (the codes the school gave this student) or General (every main
+// code). Opens on Personal when the student has codes of their own.
+const scope = ref<DiscountScope>('general')
+async function loadCodes(next: DiscountScope) {
+  scope.value = next
+  codes.value = []
+  try {
+    codes.value = await discountCodesService.available(props.studentId, next)
+  } catch {
+    codes.value = []
+  }
+}
+function changeScope(next: DiscountScope) {
+  void pickCode('')
+  void loadCodes(next)
+}
 const appliedCode = ref<DiscountCodeCheck | null>(null)
 const checkingCode = ref(false)
 const codeError = ref<string | null>(null)
@@ -131,10 +148,18 @@ watch(
     errors.value = {}
     generalError.value = null
     codes.value = []
-    discountCodesService
-      .available(props.studentId)
-      .then((list) => (codes.value = list))
-      .catch(() => (codes.value = []))
+    scope.value = 'general'
+    if (props.studentId) {
+      discountCodesService
+        .available(props.studentId, 'personal')
+        .then((list) => {
+          if (list.length) {
+            scope.value = 'personal'
+            codes.value = list
+          } else void loadCodes('general')
+        })
+        .catch(() => void loadCodes('general'))
+    } else void loadCodes('general')
   },
 )
 
@@ -192,6 +217,7 @@ async function submit(print = false) {
     <form class="space-y-4" @submit.prevent="submit()">
       <BaseAlert v-if="generalError" variant="danger">{{ generalError }}</BaseAlert>
 
+      <DiscountScopeRadio v-if="studentId" :model-value="scope" name="payment-discount-scope" :disabled="checkingCode" @update:model-value="changeScope" />
       <BaseSelect
         :model-value="form.discount_code"
         :options="codeOptions"

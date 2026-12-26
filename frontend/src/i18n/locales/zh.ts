@@ -5651,6 +5651,8 @@ const zh: MessageSchema = {
       loadFailed: '无法加载学生。',
     },
     discountCodes: {
+      scopePersonal: '个人折扣',
+      scopeGeneral: '通用折扣',
       assign: {
         open: '分配折扣给学生',
         title: '分配折扣给学生',

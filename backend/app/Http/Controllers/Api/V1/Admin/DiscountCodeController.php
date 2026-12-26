@@ -304,8 +304,9 @@ final class DiscountCodeController extends Controller
     }
 
     /**
-     * GET /discount-codes/available — the forms' dropdown: the student's own
-     * codes that work today, or every main code when they have none. Anyone
+     * GET /discount-codes/available?scope=personal|general — the forms'
+     * dropdown: the student's own codes, or every main code (see
+     * DiscountCodeService::availableFor()). Anyone
      * who can enroll students or take payments.
      */
     public function available(Request $request, DiscountCodeService $discounts): JsonResponse
@@ -315,9 +316,10 @@ final class DiscountCodeController extends Controller
 
         $data = $request->validate([
             'student_id' => ['nullable', 'integer', Rule::exists('tenant.students', 'id')],
+            'scope' => ['nullable', Rule::in(['personal', 'general'])],
         ]);
 
-        return ApiResponse::success($discounts->availableFor(isset($data['student_id']) ? (int) $data['student_id'] : null)
+        return ApiResponse::success($discounts->availableFor(isset($data['student_id']) ? (int) $data['student_id'] : null, $data['scope'] ?? null)
             ->map(fn (DiscountCode $c) => [
                 'code' => $c->code,
                 'name' => $c->name,

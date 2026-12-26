@@ -27,8 +27,8 @@ use Illuminate\Validation\ValidationException;
  * again when its invoice or enrollment is cancelled.
  *
  * A code works when it is active and today is within its dates (no expiry =
- * no end). A main code works for every student, except a student who has
- * their own codes: they use only those. A student's own code
+ * no end). A main code works for every student, including one who has
+ * their own codes (the forms let staff pick Personal or General). A student's own code
  * (STUDENTCODE_CODE_ddmmyy, made by assigning a main code) works only for
  * them. A code can be used on every enrollment. A percent code takes that
  * share of the fee (up to its cap); an amount code takes its amount. Never
@@ -73,11 +73,6 @@ final class DiscountCodeService
             $fail(__('This discount code is not for this student.'));
         }
 
-        // A student with their own codes uses only those.
-        if ($discount->audience === DiscountCode::AUDIENCE_PUBLIC && $studentId !== null && $this->ownCodes($studentId)->exists()) {
-            $fail(__('This student has their own discount code. Use one of those.'));
-        }
-
         // A student may use the same code on every enrollment (no once-per-student rule).
 
         if ($discount->discount_type === DiscountCode::TYPE_AMOUNT && $discount->currency !== $currency) {
@@ -91,15 +86,19 @@ final class DiscountCodeService
     public const SHARED = ['name', 'discount_type', 'value', 'max_discount', 'currency', 'starts_on', 'status', 'notes'];
 
     /**
-     * The forms' dropdown: the student's own codes that work today; when they
-     * have none, every main code that works today. The amount is still
-     * worked out by the check when one is picked.
+     * The forms' dropdown. `personal`: only the student's own codes that work
+     * today; `general`: every main code that works today. Neither: the
+     * student's own codes, or every main code when they have none. The
+     * amount is still worked out by the check when one is picked.
      *
      * @return Collection<int, DiscountCode>
      */
-    public function availableFor(?int $studentId): Collection
+    public function availableFor(?int $studentId, ?string $scope = null): Collection
     {
-        if ($studentId !== null) {
+        if ($scope === 'personal') {
+            return $studentId === null ? new Collection : $this->ownCodes($studentId)->orderBy('code')->get();
+        }
+        if ($scope === null && $studentId !== null) {
             $own = $this->ownCodes($studentId)->orderBy('code')->get();
             if ($own->isNotEmpty()) {
                 return $own;

@@ -75,6 +75,12 @@ class DiscountCodeUseTest extends TestCase
         // No own code: every main code that works today.
         $this->assertSame(['D01', 'FOREVER', 'PUBLIC10'], $codes($nobody));
 
+        // Personal / General on the forms.
+        $scoped = fn (Student $s, string $scope) => $this->getJson("/api/v1/discount-codes/available?student_id={$s->id}&scope={$scope}")->assertOk()->json('data.*.code');
+        $this->assertSame(['S1_D01_101126'], $scoped($student, 'personal'));
+        $this->assertSame(['D01', 'FOREVER', 'PUBLIC10'], $scoped($student, 'general'));
+        $this->assertSame([], $scoped($nobody, 'personal'));
+
         $this->actingAsAdminWithPermissions([Permissions::INVOICES_VIEW]);
         $this->getJson("/api/v1/discount-codes/available?student_id={$student->id}")->assertForbidden();
         $this->actingAsAdminWithPermissions([Permissions::PAYMENTS_CREATE]);
@@ -139,8 +145,8 @@ class DiscountCodeUseTest extends TestCase
         $this->assertSame('This discount code is not for this student.', $message('VIP'));
         $this->check($other, 'VIP')->assertOk();
 
-        // A student with their own code uses only that one.
-        $this->assertSame('This student has their own discount code. Use one of those.', $this->check($other, 'FIVE')->assertUnprocessable()->json('errors.discount_code.0'));
+        // A student with their own code may still use a general one.
+        $this->check($other, 'FIVE')->assertOk();
 
         // A refused code stops the enrollment.
         $this->enroll($student, 'OFF')->assertUnprocessable()->assertJsonValidationErrors('discount_code');

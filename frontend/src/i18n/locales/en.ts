@@ -5656,6 +5656,8 @@ const en = {
       loadFailed: 'Could not load the students.',
     },
     discountCodes: {
+      scopePersonal: 'Personal discount',
+      scopeGeneral: 'General discount',
       assign: {
         open: 'Assign discount to student',
         title: 'Assign discount to student',

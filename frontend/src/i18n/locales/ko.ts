@@ -5652,6 +5652,8 @@ const ko: MessageSchema = {
       loadFailed: '학생을 불러올 수 없습니다.',
     },
     discountCodes: {
+      scopePersonal: '개인 할인',
+      scopeGeneral: '일반 할인',
       assign: {
         open: '학생에게 할인 지정',
         title: '학생에게 할인 지정',

@@ -104,12 +104,18 @@ export interface DiscountCodeCheckInput {
   fee_type: string
 }
 
+/** Personal / General on the discount dropdowns. */
+export type DiscountScope = 'personal' | 'general'
+
 export const discountCodesService = {
   /** Staff Enroll form (needs Add enrollments). */
   check: (input: DiscountCodeCheckInput) => apiPost<DiscountCodeCheck>('/discount-codes/check', input),
   /** The forms' dropdown: the student's own codes that work today, or every main code when they have none (or no student). */
-  available: (studentId?: number | null) =>
-    apiGet<AvailableDiscountCode[]>('/discount-codes/available', { params: studentId ? { student_id: studentId } : {} }),
+  /** `scope`: personal = only the student's own codes, general = every main code. */
+  available: (studentId?: number | null, scope?: DiscountScope) =>
+    apiGet<AvailableDiscountCode[]>('/discount-codes/available', {
+      params: { ...(studentId ? { student_id: studentId } : {}), ...(scope ? { scope } : {}) },
+    }),
   /** Record payment: what the code takes off what is still owed on this invoice (needs Add payments). */
   checkInvoice: (code: string, invoiceId: number) => apiPost<DiscountCodeCheck>('/discount-codes/check-invoice', { discount_code: code, invoice_id: invoiceId }),
   /** Invoice by class: what the code takes off this total (needs Add invoices). */
