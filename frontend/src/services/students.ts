@@ -1,4 +1,4 @@
-import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost } from '@/services/http'
+import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPost, apiPut } from '@/services/http'
 import type { CloseInvoice } from '@/services/leavingDebts'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
@@ -22,6 +22,11 @@ export interface StudentEducation {
   skill: string
   detail: string
 }
+
+/** Students > Guardians / Education history tabs: which rows the tab is about. */
+export type StudentDetailKind = 'guardians' | 'educations'
+/** One guardian or school to save; blank optional fields go as null. */
+export type StudentDetailInput = Record<string, string | null>
 
 export type StudentStatus = 'active' | 'graduated' | 'withdrawn' | 'inactive' | 'transferred'
 
@@ -246,6 +251,18 @@ export const studentsService = {
 
     return { data: result.data, pagination: result.meta?.pagination as LengthAwarePaginationMeta }
   },
+
+  /** Students studying in a class now, each with its guardians or schools (an empty list when none). */
+  async listStudying(kind: StudentDetailKind, query: PaginatedQuery): Promise<PaginatedResult<Student>> {
+    const result = await apiGetWithMeta<Student[]>('/students', {
+      params: { page: query.page, per_page: query.per_page, search: query.search, sort: query.sort, filter: { studying: 1 }, include: kind },
+    })
+
+    return { data: result.data, pagination: result.meta?.pagination as LengthAwarePaginationMeta }
+  },
+  addDetail: (kind: StudentDetailKind, studentId: number, input: StudentDetailInput) => apiPost(`/students/${studentId}/${kind}`, input),
+  updateDetail: (kind: StudentDetailKind, studentId: number, id: number, input: StudentDetailInput) => apiPut(`/students/${studentId}/${kind}/${id}`, input),
+  removeDetail: (kind: StudentDetailKind, studentId: number, id: number) => apiDelete(`/students/${studentId}/${kind}/${id}`),
 
   get: (id: number) => apiGetWithMeta<Student>(`/students/${id}`).then((r) => r.data),
 

@@ -21,3 +21,15 @@ Students or Enrollments). API: `GET students/{id}/record`,
 Table: `student_status_histories` (from/to status, date, reason, to_school).
 `Student::STATUS_TRANSFERRED` = `transferred`, also in Base Data
 STUDENT_STATUS ("Transferred out").
+
+## Guardians and Education history tabs
+
+Students page → tabs **Guardians** and **Education history** (`?tab=guardians`,
+`?tab=educations`). Each lists every student studying in a class now (an
+enrollment with status Studying), one line per guardian or school; a student
+with none is still listed, with those columns blank. Search by student name
+(or ID). Add, edit and delete need `students.update`.
+
+API: `GET students?filter[studying]=1&include=guardians|educations`,
+`POST students/{id}/guardians`, `PUT|DELETE students/{id}/guardians/{guardian}`,
+and the same under `students/{id}/educations`.

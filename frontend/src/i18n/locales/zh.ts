@@ -3537,6 +3537,16 @@ const zh: MessageSchema = {
       guardianAddress: '地址',
       guardianRemark: '备注',
 
+      detailTabs: {
+        editGuardian: '编辑监护人',
+        editEducation: '编辑学校',
+        deleteConfirm: '从 {student} 中删除“{name}”？',
+        empty: '未找到在读学生。',
+        search: '按学生姓名搜索…',
+        student: '学生',
+        deleteFailed: '无法删除此记录。',
+      },
+
       educationSection: '教育经历',
       educationHint: '该学生入学前曾就读的学校。',
       addEducation: '添加学校',

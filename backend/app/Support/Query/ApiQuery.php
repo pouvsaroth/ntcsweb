@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Query;
 
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,7 +33,7 @@ final class ApiQuery
 
     public const MAX_PER_PAGE = 100;
 
-    /** @var list<string> */
+    /** @var list<string|Expression> */
     private array $searchable = [];
 
     /** @var array<string, string> exposed name => column */
@@ -63,9 +64,10 @@ final class ApiQuery
 
     /**
      * Columns matched by ?search=. Kept small on purpose: each one is another
-     * ILIKE against the same rows.
+     * ILIKE against the same rows. An expression (never built from request
+     * input) lets a full name match across two columns.
      */
-    public function searchable(string ...$columns): self
+    public function searchable(string|Expression ...$columns): self
     {
         $this->searchable = $columns;
 

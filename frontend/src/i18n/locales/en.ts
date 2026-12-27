@@ -3542,6 +3542,16 @@ const en = {
       guardianAddress: 'Address',
       guardianRemark: 'Remark',
 
+      detailTabs: {
+        editGuardian: 'Edit guardian',
+        editEducation: 'Edit school',
+        deleteConfirm: 'Delete "{name}" from {student}?',
+        empty: 'No studying students found.',
+        search: 'Search by student name…',
+        student: 'Student',
+        deleteFailed: 'Could not delete this record.',
+      },
+
       educationSection: 'Education history',
       educationHint: 'Schools this student attended before enrolling here.',
       addEducation: 'Add school',

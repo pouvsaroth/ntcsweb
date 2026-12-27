@@ -52,9 +52,23 @@ final class StudentController extends Controller
             ->when($request->filled('filter.class_id'), fn ($q) => $q->whereHas('enrollments', fn ($e) => $inClasses($e)->where('class_id', $request->integer('filter.class_id'))))
             ->when($request->filled('filter.academic_year_id'), fn ($q) => $q->whereHas('enrollments', fn ($e) => $inClasses($e)->whereHas('schoolClass', fn ($c) => $c->where('academic_year_id', $request->integer('filter.academic_year_id')))));
         // Roles > Data view: only students of the user's classes when their role says so.
-        app(ClassAccess::class)->limitStudents($query, $request->user());
+        $access = app(ClassAccess::class);
+        $access->limitStudents($query, $request->user());
+
+        // Students > Guardians / Education history tabs: students studying in a class
+        // now (same meaning as StudyingStudentsList), with the rows of that tab.
+        if ($request->boolean('filter.studying')) {
+            $visible = $access->visibleClassIds($request->user());
+            $query->whereHas('enrollments', fn ($e) => $e->active()->when($visible !== null, fn ($q) => $q->whereIn('class_id', $visible)));
+        }
+        match ($request->input('include')) {
+            'guardians' => $query->with(['guardians' => fn ($q) => $q->orderBy('id')]),
+            'educations' => $query->with(['educations' => fn ($q) => $q->orderByDesc('start_date')->orderByDesc('id')]),
+            default => null,
+        };
+
         $students = ApiQuery::for($query, $request)
-            ->searchable('first_name', 'last_name', 'english_name', 'student_code', 'email')
+            ->searchable('first_name', 'last_name', DB::raw("concat_ws(' ', first_name, last_name)"), 'english_name', 'student_code', 'email')
             ->filterable(['status'])
             ->sortable(['first_name', 'last_name', 'student_code', 'enrollment_date', 'created_at'], default: '-created_at')
             ->paginate();

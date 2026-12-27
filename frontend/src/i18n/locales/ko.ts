@@ -3538,6 +3538,16 @@ const ko: MessageSchema = {
       guardianAddress: '주소',
       guardianRemark: '비고',
 
+      detailTabs: {
+        editGuardian: '보호자 수정',
+        editEducation: '학교 수정',
+        deleteConfirm: '{student}에서 "{name}"을(를) 삭제할까요?',
+        empty: '재학 중인 학생이 없습니다.',
+        search: '학생 이름으로 검색…',
+        student: '학생',
+        deleteFailed: '이 기록을 삭제할 수 없습니다.',
+      },
+
       educationSection: '학력 사항',
       educationHint: '이 학생이 본교 입학 전 다녔던 학교입니다.',
       addEducation: '학교 추가',

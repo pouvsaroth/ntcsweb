@@ -387,6 +387,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('students/{student}/parent-access/{user}/reset-password', [\App\Http\Controllers\Api\V1\Admin\ParentAccessController::class, 'resetPassword'])->whereNumber('user')->name('students.parent-access.reset-password');
         Route::post('classes/{class}/assign-students', [StudentRecordController::class, 'assignToClass'])->name('classes.assign-students');
         Route::apiResource('students', StudentController::class);
+        // Students > Guardians and Education history tabs: one row at a time.
+        Route::apiResource('students.guardians', \App\Http\Controllers\Api\V1\Admin\StudentGuardianController::class)->only(['store', 'update', 'destroy']);
+        Route::apiResource('students.educations', \App\Http\Controllers\Api\V1\Admin\StudentEducationController::class)->only(['store', 'update', 'destroy']);
         // Students > Export: students studying now, picked columns, total + female.
         Route::get('studying-students', [StudyingStudentsController::class, 'index'])->name('studying-students.index');
         Route::get('studying-students/excel', [StudyingStudentsController::class, 'excel'])->name('studying-students.excel');

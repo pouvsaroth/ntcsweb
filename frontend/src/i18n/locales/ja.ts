@@ -3538,6 +3538,16 @@ const ja: MessageSchema = {
       guardianAddress: '住所',
       guardianRemark: '備考',
 
+      detailTabs: {
+        editGuardian: '保護者を編集',
+        editEducation: '学校を編集',
+        deleteConfirm: '{student} から「{name}」を削除しますか？',
+        empty: '在籍中の生徒が見つかりません。',
+        search: '生徒名で検索…',
+        student: '生徒',
+        deleteFailed: 'この記録を削除できませんでした。',
+      },
+
       educationSection: '学歴',
       educationHint: 'この生徒が本校入学前に通っていた学校です。',
       addEducation: '学校を追加',

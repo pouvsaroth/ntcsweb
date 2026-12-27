@@ -3538,6 +3538,16 @@ const km: MessageSchema = {
       guardianAddress: 'អាសយដ្ឋាន',
       guardianRemark: 'ចំណាំ',
 
+      detailTabs: {
+        editGuardian: 'កែសម្រួលអាណាព្យាបាល',
+        editEducation: 'កែសម្រួលសាលារៀន',
+        deleteConfirm: 'លុប "{name}" ចេញពី {student} មែនទេ?',
+        empty: 'រកមិនឃើញសិស្សកំពុងសិក្សាទេ។',
+        search: 'ស្វែងរកតាមឈ្មោះសិស្ស…',
+        student: 'សិស្ស',
+        deleteFailed: 'មិនអាចលុបទិន្នន័យនេះបានទេ។',
+      },
+
       educationSection: 'ប្រវត្តិការសិក្សា',
       educationHint: 'សាលារៀនដែលសិស្សនេះធ្លាប់រៀនមុននឹងចុះឈ្មោះនៅទីនេះ។',
       addEducation: 'បន្ថែមសាលារៀន',
