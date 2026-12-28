@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Billing;
 
+use App\Http\Resources\EnrollmentResource;
 use App\Models\CoursePackage;
 use App\Models\Enrollment;
 use App\Models\ExamApplication;
@@ -121,6 +122,20 @@ class MonthlyContinueTest extends TestCase
             ['enrollment_id' => $term->id, 'course_package_id' => $this->excelPackage->id, 'start_on' => '2026-12-21'],
         ]])->assertUnprocessable();
         $this->assertSame(1, Enrollment::query()->count());
+    }
+
+    public function test_the_new_course_shows_monthly_before_its_first_invoice(): void
+    {
+        $word = $this->monthlyWord();
+        $id = $this->postJson('/api/v1/monthly-students/continue', ['items' => [
+            ['enrollment_id' => $word->id, 'course_package_id' => $this->excelPackage->id, 'start_on' => now()->toDateString()],
+        ]])->assertCreated()->json('data.0.enrollment_id');
+
+        $excel = Enrollment::query()->with('invoiceItems.invoice')->findOrFail($id);
+        $this->assertCount(0, $excel->invoiceItems);
+        $this->assertSame('monthly', (new EnrollmentResource($excel))->resolve()['payment_type']);
+        // Its videos stay locked, like any course paid by month.
+        $this->assertSame(['watch' => [], 'monthly' => [$this->excelPackage->id]], $excel->student->videoCourseIds());
     }
 
     public function test_going_on_while_still_studying_completes_the_old_course(): void

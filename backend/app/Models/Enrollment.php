@@ -348,8 +348,9 @@ class Enrollment extends Model
 
     /**
      * Monthly / term / ... from the newest invoice of this enrollment that is
-     * not cancelled or void; null when never invoiced. Uses the loaded
-     * `invoiceItems.invoice` when there (the lists eager load it).
+     * not cancelled or void; else carriedPaymentType(); null when never
+     * invoiced. Uses the loaded `invoiceItems.invoice` when there (the lists
+     * eager load it).
      */
     public function paymentType(): ?string
     {
@@ -359,7 +360,17 @@ class Enrollment extends Model
             ->map(fn (InvoiceItem $item) => $item->invoice)
             ->filter(fn ($invoice) => $invoice !== null && ! in_array($invoice->status, [InvoiceStatus::CANCELLED, InvoiceStatus::VOID], true) && $invoice->payment_type)
             ->sortByDesc('id')
-            ->first()?->payment_type;
+            ->first()?->payment_type ?? $this->carriedPaymentType();
+    }
+
+    /**
+     * Monthly when the billing was carried on from an earlier course ("New
+     * course", EnrollmentService::continueMonthly()): this enrollment has no
+     * invoice of its own until the next month is billed.
+     */
+    public function carriedPaymentType(): ?string
+    {
+        return (int) $this->billing_months_before > 0 ? 'monthly' : null;
     }
 
     /**

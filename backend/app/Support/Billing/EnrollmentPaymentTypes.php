@@ -10,7 +10,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Payment type (monthly, term, video, ...) of enrollments:
- * 1. the payment type on its own invoice;
+ * 1. the payment type on its own invoice, or monthly when its monthly billing
+ *    was carried on from an earlier course (Enrollment::carriedPaymentType());
  * 2. else, the one on the student's previous dropped enrollment — before
  *    2026-09-23 a class/course change closed the old enrollment and opened a
  *    new one without an invoice, so the invoice stayed on the old row;
@@ -85,12 +86,13 @@ final class EnrollmentPaymentTypes
         return $types;
     }
 
-    /** The newest payment type on the enrollment's own invoices, if any. */
+    /** The newest payment type on the enrollment's own invoices, else the one carried on with it, if any. */
     private static function ownType(Enrollment $enrollment): ?string
     {
         return $enrollment->invoiceItems
             ->sortByDesc('id')
             ->map(fn (InvoiceItem $item) => $item->invoice?->payment_type)
-            ->first(fn (?string $type) => $type !== null);
+            ->first(fn (?string $type) => $type !== null)
+            ?? $enrollment->carriedPaymentType();
     }
 }
