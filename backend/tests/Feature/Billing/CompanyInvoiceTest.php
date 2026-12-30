@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use ReflectionMethod;
 use Tests\Concerns\HasAcademicAdmin;
 use Tests\Concerns\HasAcademicCatalog;
+use Tests\Concerns\HasChartOfAccounts;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ use Tests\TestCase;
  */
 class CompanyInvoiceTest extends TestCase
 {
-    use HasAcademicAdmin, HasAcademicCatalog, RefreshDatabase;
+    use HasAcademicAdmin, HasAcademicCatalog, HasChartOfAccounts, RefreshDatabase;
 
     private const PERMS = [Permissions::ENROLLMENTS_CREATE, Permissions::INVOICES_VIEW, Permissions::INVOICES_CREATE, Permissions::INVOICES_CANCEL, Permissions::PAYMENTS_CREATE];
 
@@ -140,6 +141,29 @@ class CompanyInvoiceTest extends TestCase
         // The rest is paid through the normal payment screen.
         $this->postJson("/api/v1/invoices/{$id}/payments", ['amount' => 110, 'payment_method' => 'CASH'])->assertCreated();
         $this->assertSame(InvoiceStatus::PAID, Invoice::findOrFail($id)->status);
+    }
+
+    public function test_the_income_detail_tells_two_classes_of_one_company_apart(): void
+    {
+        $this->actingAsAdminWithPermissions([...self::PERMS, Permissions::ACCOUNTING_DASHBOARD_VIEW]);
+        $this->companyClassWithStudents(1);
+        $this->setUpChartOfAccounts();
+        $classB = SchoolClass::factory()->forProgram($this->computerProgram)->create(['name' => 'Class B', 'company_id' => $this->company->id]);
+        $this->postJson('/api/v1/enrollments/class-batch', [
+            'class_id' => $classB->id,
+            'course_package_id' => $this->msWordPackage->id,
+            'students' => [['student_id' => Student::factory()->create()->id]],
+        ])->assertCreated();
+
+        // Same company, course, day and amount.
+        $paid = ['amount' => 138, 'received_amount' => 138, 'payment_method' => 'CASH'];
+        $a = $this->postJson('/api/v1/invoices/company-class', $this->invoiceInput($paid))->assertCreated()->json('data.invoice_number');
+        $b = $this->postJson('/api/v1/invoices/company-class', $this->invoiceInput([...$paid, 'class_id' => $classB->id]))->assertCreated()->json('data.invoice_number');
+
+        $course = Invoice::query()->firstOrFail()->courseName();
+        $this->getJson('/api/v1/accounting/dashboard/income?date_from=2026-11-04&date_to=2026-11-04&school_only=1')
+            ->assertOk()
+            ->assertJsonPath('data.items.*.description', ["ABC Company — {$course} — Class A ({$a})", "ABC Company — {$course} — Class B ({$b})"]);
     }
 
     public function test_a_class_is_invoiced_once_unless_that_invoice_is_cancelled(): void

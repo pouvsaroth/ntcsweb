@@ -172,11 +172,35 @@ class AccountingDashboardTest extends TestCase
 
         $response = $this->getJson("/api/v1/accounting/dashboard/income?date_from={$yesterday}&date_to={$today}")->assertOk();
 
-        $this->assertSame([$yesterday, $today, $today, $today], array_column($response->json('data.items'), 'date'));
-        $this->assertEquals([50, 30, 20, -20], array_column($response->json('data.items'), 'amount'));
+        // The cancelled 20 and its reversal are left out: together they are nothing.
+        $this->assertSame([$yesterday, $today], array_column($response->json('data.items'), 'date'));
+        $this->assertEquals([50, 30], array_column($response->json('data.items'), 'amount'));
         $this->assertEqualsWithDelta(80.0, $response->json('data.total'), 0.001);
         // Not an enrollment invoice, so the product name stands in for the course.
         $this->assertSame("{$student->fullName()} — {$course->name}", $response->json('data.items.0.description'));
+    }
+
+    public function test_the_income_detail_keeps_refunds_and_cancellations_of_earlier_payments(): void
+    {
+        $this->actingAsAdminWithPermissions([
+            Permissions::INVOICES_CREATE, Permissions::PAYMENTS_CREATE, Permissions::PAYMENTS_CANCEL, Permissions::ACCOUNTING_DASHBOARD_VIEW,
+        ]);
+        $this->setUpChartOfAccounts();
+        $course = Product::factory()->create(['type' => ProductType::COURSE_FEE, 'price' => 100]);
+        $invoiceId = $this->postJson('/api/v1/invoices', [
+            'student_id' => Student::factory()->create()->id,
+            'items' => [['product_id' => $course->id, 'quantity' => 1]],
+        ])->assertCreated()->json('data.id');
+
+        $today = now()->toDateString();
+        $pay = fn (int $amount, string $date) => $this->postJson("/api/v1/invoices/{$invoiceId}/payments", ['amount' => $amount, 'payment_method' => PaymentMethod::CASH, 'payment_date' => $date])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/payments/'.$pay(20, now()->subDay()->toDateString()).'/cancel', ['reason' => 'Entered twice'])->assertOk();
+        $this->postJson('/api/v1/payments/'.$pay(30, $today).'/refund', ['reason' => 'Student left'])->assertOk();
+
+        $response = $this->getJson("/api/v1/accounting/dashboard/income?date_from={$today}&date_to={$today}")->assertOk();
+
+        $this->assertEqualsCanonicalizing([-20, 30, -30], array_column($response->json('data.items'), 'amount'));
+        $this->assertEqualsWithDelta(-20.0, $response->json('data.total'), 0.001);
     }
 
     public function test_the_expense_detail_lists_each_paid_expense_and_adds_up_to_the_tile(): void

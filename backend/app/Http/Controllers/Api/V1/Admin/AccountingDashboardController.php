@@ -15,6 +15,7 @@ use App\Models\Payment;
 use App\Services\Accounting\AccountingReportService;
 use App\Services\Billing\CurrencyConversionService;
 use App\Support\Accounting\AccountType;
+use App\Support\Accounting\TransactionType;
 use App\Support\Authorization\Permissions;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -105,6 +106,10 @@ final class AccountingDashboardController extends Controller
      * i.e. a cancelled/refunded payment's reversal is negative), so the rows
      * add up to `total`, which is exactly the tile's figure. Each row keeps
      * its own currency; `total` is converted to the school's, like the tile.
+     * A cancelled payment and its reversal are both left out when both are in
+     * the range (they net to nothing). A refund stays: that money moved. So
+     * does a cancellation of a payment from before the range, which does
+     * lower this range's total.
      * Unpaginated: bounded by one date range (the tile only ever asks for a
      * month), not by ledger size.
      */
@@ -126,7 +131,13 @@ final class AccountingDashboardController extends Controller
             ->when($request->boolean('school_only'), fn ($query) => AccountingReportService::schoolScope($query))
             ->orderBy('transaction_date')
             ->orderBy('id')
-            ->get(['id', 'transaction_date', 'description', 'amount', 'currency', 'debit_account_id', 'credit_account_id', 'reference_type', 'reference_id']);
+            ->get(['id', 'type', 'transaction_date', 'description', 'amount', 'currency', 'debit_account_id', 'credit_account_id', 'reference_type', 'reference_id', 'reverses_transaction_id']);
+
+        $cancelled = $transactions
+            ->where('type', TransactionType::ADJUSTMENT)
+            ->whereNotNull('reverses_transaction_id')
+            ->whereIn('reverses_transaction_id', $transactions->pluck('id'));
+        $transactions = $transactions->whereNotIn('id', [...$cancelled->pluck('id'), ...$cancelled->pluck('reverses_transaction_id')]);
 
         // A payment's income posting and any reversal of it both reference
         // the Payment — one batched load for all of them.
@@ -135,6 +146,7 @@ final class AccountingDashboardController extends Controller
             ->with([
                 'student',
                 'invoice.company',
+                'invoice.schoolClass',
                 'invoice.items.product',
                 'invoice.items.reference' => fn (MorphTo $morph) => $morph->morphWith([Enrollment::class => ['coursePackage']]),
             ])
@@ -256,7 +268,10 @@ final class AccountingDashboardController extends Controller
      * "Student name — Course" for a payment (the course package for an
      * enrollment invoice, else the invoice's product names — see
      * Invoice::courseName()); the ledger's own description for anything
-     * not paid by a student (manual income, adjustments).
+     * not paid by a student (manual income, adjustments). A company class
+     * invoice reads "Company — Course — Class (invoice number)": a company
+     * often pays the same amount for several classes on one day, and those
+     * rows would otherwise look like one payment listed twice.
      *
      * @param  Collection<int, Payment>  $payments
      */
@@ -268,8 +283,14 @@ final class AccountingDashboardController extends Controller
             return $transaction->description;
         }
 
+        $invoice = $payment->invoice;
+
         // A company class invoice's payment has no student — name the company.
-        $parts = array_filter([$payment->student?->fullName() ?? $payment->invoice?->company?->name, $payment->invoice?->courseName()]);
+        if ($payment->student === null && $invoice?->company !== null) {
+            return implode(' — ', array_filter([$invoice->company->name, $invoice->courseName(), $invoice->schoolClass?->name]))." ({$invoice->invoice_number})";
+        }
+
+        $parts = array_filter([$payment->student?->fullName(), $invoice?->courseName()]);
 
         return $parts === [] ? $transaction->description : implode(' — ', $parts);
     }
