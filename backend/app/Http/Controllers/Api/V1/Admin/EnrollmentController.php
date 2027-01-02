@@ -22,6 +22,7 @@ use App\Models\Staff;
 use App\Platform\Billing\StudentLimit;
 use App\Services\Academic\EnrollmentService;
 use App\Services\Billing\LeavingDebts;
+use App\Support\Academic\AttendanceStatus;
 use App\Support\Authorization\ClassAccess;
 use App\Support\Authorization\Permissions;
 use App\Support\Query\ApiQuery;
@@ -49,6 +50,9 @@ final class EnrollmentController extends Controller
 
         $enrollments = ApiQuery::for(
             Enrollment::query()->with([...self::WITH, 'latestStatusChange', 'latestExamApplication', 'currentResponsibleStaff.staff'])
+                // Class > Students > Total absent. Same class limit as the attendance list, so it matches its detail.
+                ->withCount(['attendanceRecords as absent_count' => fn ($q) => app(ClassAccess::class)
+                    ->limit($q->whereIn('status', AttendanceStatus::ABSENCES), $request->user(), 'class_id')])
                 // Enrollment by academic year: the year of the class (School setup).
                 ->when($request->filled('filter.academic_year_id'), fn ($q) => $q->whereHas('schoolClass', fn ($c) => $c->where('academic_year_id', $request->integer('filter.academic_year_id'))))
                 // Roles > Data view: only the user's classes when their role says so.

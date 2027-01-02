@@ -17,6 +17,9 @@ final class AttendanceStatus
 
     public const EXCUSED = 'EXCUSED';
 
+    /** What counts as "absent" in totals: absent, late and permission. */
+    public const ABSENCES = [self::ABSENT, self::LATE, self::EXCUSED];
+
     /** @return list<string> */
     public static function all(): array
     {

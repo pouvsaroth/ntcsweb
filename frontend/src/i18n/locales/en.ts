@@ -5051,6 +5051,7 @@ const en = {
       notesFailed: 'Could not save the notes.',
       noteHint: 'Notes for the checked students, or for everyone shown when none is checked.',
       responsibleStaff: 'Responsible Staff',
+      columnTotalAbsent: 'Total absent',
       columnResponsibleStaff: 'Responsible staff',
       responsibleStaffTitle: 'Responsible Staff',
       responsibleStaffFor: 'For {count} checked student(s).',

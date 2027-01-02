@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
+import AbsenceDetailModal from '@/components/admin/AbsenceDetailModal.vue'
 import AssignStudentsModal from '@/components/admin/AssignStudentsModal.vue'
 import BulkEnrollmentStatusModal from '@/components/admin/BulkEnrollmentStatusModal.vue'
 import ChangeTableModal from '@/components/admin/ChangeTableModal.vue'
@@ -43,6 +44,7 @@ const canTransfer = computed(() => auth.can('enrollments.transfer'))
 const canChangeStatus = computed(() => auth.can('enrollments.change-status'))
 const canChangeTable = computed(() => auth.can('enrollments.change-table'))
 const canSendToExam = computed(() => auth.can('exam-applications.create'))
+const canViewAttendance = computed(() => auth.can('attendance.view'))
 const canNote = computed(() => auth.can('enrollments.note'))
 const canResponsibleStaff = computed(() => auth.can('enrollments.responsible-staff'))
 // "Change class and table" already covers a seat change, so the seat-only
@@ -103,6 +105,7 @@ const columns = computed(() => [
   { key: 'gender', label: t('admin.classStudents.columnGender') },
   ...(isSingleClass.value ? [] : [{ key: 'class', label: t('admin.classStudents.columnClass') }]),
   { key: 'book', label: t('admin.classStudents.columnBook'), sortable: true },
+  { key: 'absent', label: t('admin.classStudents.columnTotalAbsent'), sortable: true },
   { key: 'exam', label: t('admin.exams.examStatus'), sortable: true },
   { key: 'responsible_staff', label: t('admin.classStudents.columnResponsibleStaff') },
   { key: 'note', label: t('admin.classStudents.columnNote') },
@@ -124,6 +127,8 @@ const sortValueGetters: Record<string, (enrollment: Enrollment) => string> = {
   student: (enrollment) => enrollment.student.full_name,
   book: (enrollment) => enrollment.course_package?.name ?? '',
   payment_type: (enrollment) => paymentTypeLabel(enrollment.payment_type),
+  // Padded so the text sort orders numbers.
+  absent: (enrollment) => String(enrollment.absent_count ?? 0).padStart(6, '0'),
   exam: (enrollment) => (enrollment.exam ? examStatusLabel(enrollment.exam.status) : ''),
 }
 
@@ -197,6 +202,13 @@ const classModalOpen = ref(false)
 const statusModalOpen = ref(false)
 const tableModalOpen = ref(false)
 const activeEnrollment = ref<Enrollment | null>(null)
+
+// Total absent > the number: the days behind it.
+const absencesOpen = ref(false)
+function openAbsences(enrollment: Enrollment) {
+  activeEnrollment.value = enrollment
+  absencesOpen.value = true
+}
 
 function openChangeClass(enrollment: Enrollment) {
   activeEnrollment.value = enrollment
@@ -604,6 +616,11 @@ onMounted(() => {
               <template v-if="row.course_package"> · {{ row.course_package.name }}</template>
               <template v-if="!isSingleClass"> · {{ row.class?.name ?? '—' }}</template>
             </p>
+            <p v-if="row.absent_count" class="mt-1 pl-6 text-xs text-neutral-500">
+              {{ t('admin.classStudents.columnTotalAbsent') }}:
+              <button v-if="canViewAttendance" type="button" class="px-1 font-semibold text-primary-700 underline" @click="openAbsences(row)">{{ row.absent_count }}</button>
+              <span v-else class="font-semibold text-neutral-700">{{ row.absent_count }}</span>
+            </p>
             <p v-if="row.exam" class="mt-1 flex items-center gap-1.5 pl-6 text-xs text-neutral-500">
               {{ t('admin.exams.examStatus') }}:
               <BaseBadge :variant="examStatusVariant[row.exam.status]">{{ examStatusLabel(row.exam.status) }}</BaseBadge>
@@ -646,6 +663,18 @@ onMounted(() => {
         <template #cell-gender="{ row }">{{ genderLabel(row.student.gender) }}</template>
         <template #cell-class="{ row }">{{ row.class?.name ?? '—' }}</template>
         <template #cell-book="{ row }">{{ row.course_package?.name ?? '—' }}</template>
+        <template #cell-absent="{ row }">
+          <button
+            v-if="canViewAttendance && row.absent_count"
+            type="button"
+            class="font-medium tabular-nums text-primary-700 underline hover:text-primary-800"
+            :aria-label="`${t('admin.classStudents.columnTotalAbsent')}: ${row.absent_count}, ${row.student.full_name}`"
+            @click="openAbsences(row)"
+          >
+            {{ row.absent_count }}
+          </button>
+          <span v-else class="tabular-nums text-neutral-500">{{ row.absent_count ?? 0 }}</span>
+        </template>
         <template #cell-exam="{ row }">
           <template v-if="row.exam">
             <BaseBadge :variant="examStatusVariant[row.exam.status]">{{ examStatusLabel(row.exam.status) }}</BaseBadge>
@@ -696,6 +725,7 @@ onMounted(() => {
       </DataTable>
     </template>
 
+    <AbsenceDetailModal v-model="absencesOpen" :enrollment="activeEnrollment" />
     <ResponsibleStaffModal v-model="responsibleStaffOpen" :enrollment-ids="selectedIds" @saved="onResponsibleStaffSaved" />
     <EnrollmentTransferModal v-model="classModalOpen" :enrollment="activeEnrollment" @saved="load" />
     <BulkEnrollmentStatusModal v-model="bulkStatusOpen" :enrollment-ids="selectedIds" @saved="onBulkStatusSaved" />

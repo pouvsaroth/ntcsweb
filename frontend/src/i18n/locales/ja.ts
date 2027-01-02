@@ -5047,6 +5047,7 @@ const ja: MessageSchema = {
       notesFailed: 'メモを保存できませんでした。',
       noteHint: '選択した生徒のメモ。選択がなければ表示中の全員。',
       responsibleStaff: '担当スタッフ',
+      columnTotalAbsent: '欠席合計',
       columnResponsibleStaff: '担当スタッフ',
       responsibleStaffTitle: '担当スタッフ',
       responsibleStaffFor: '選択した生徒 {count} 名が対象です。',

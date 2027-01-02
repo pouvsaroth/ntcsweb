@@ -5047,6 +5047,7 @@ const ko: MessageSchema = {
       notesFailed: '메모를 저장할 수 없습니다.',
       noteHint: '선택한 학생의 메모, 선택이 없으면 표시된 모든 학생.',
       responsibleStaff: '담당 직원',
+      columnTotalAbsent: '총 결석',
       columnResponsibleStaff: '담당 직원',
       responsibleStaffTitle: '담당 직원',
       responsibleStaffFor: '선택한 학생 {count}명 대상입니다.',

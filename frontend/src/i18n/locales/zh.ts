@@ -5046,6 +5046,7 @@ const zh: MessageSchema = {
       notesFailed: '无法保存备注。',
       noteHint: '为勾选的学生填写备注；未勾选时为显示的全部学生。',
       responsibleStaff: '负责员工',
+      columnTotalAbsent: '缺勤总数',
       columnResponsibleStaff: '负责员工',
       responsibleStaffTitle: '负责员工',
       responsibleStaffFor: '适用于已勾选的 {count} 名学生。',

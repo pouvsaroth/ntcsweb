@@ -88,6 +88,8 @@ export interface Enrollment {
   responsible_staff?: { id: number; staff_id: number; name: string; from_date: string; to_date: string | null } | null
   /** The newest exam application; null = not in the exam list. List only. */
   exam?: { id: number; status: ExamApplicationStatus; exam_date: string | null } | null
+  /** Days absent, late or with permission. List only. */
+  absent_count?: number
   /** The day the current status started (completed on, abandoned on, ...); null when it never changed. List only. */
   status_date?: string | null
   /** Whether any money has been received against this enrollment — gates changing the course (not the class) via transfer(). */

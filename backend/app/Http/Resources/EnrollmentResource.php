@@ -36,6 +36,8 @@ class EnrollmentResource extends JsonResource
                 'status' => $this->latestExamApplication->status,
                 'exam_date' => $this->latestExamApplication->exam_date?->toDateString(),
             ]),
+            // Class > Students > Total absent: days absent, late or with permission. List only.
+            'absent_count' => $this->whenCounted('absent_count', fn ($count) => (int) $count),
             // When the current status started: its effective date, else the
             // day it was changed. Null when it never changed (still the
             // status it was enrolled with) — the enroll date covers that.
