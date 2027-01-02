@@ -3352,6 +3352,7 @@ const ja: MessageSchema = {
       statusInactive: '無効',
     },
     studentImports: {
+      backToStudents: '生徒一覧に戻る',
       title: '生徒データのインポート',
       pageSubtitle: '旧システムからエクスポートしたCSVファイルをアップロードして、生徒レコードを一括作成します。',
       uploadCard: 'CSVファイルをアップロード',

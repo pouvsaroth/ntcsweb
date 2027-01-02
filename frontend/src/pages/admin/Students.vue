@@ -20,6 +20,7 @@ import { academicYearsService, type AcademicYear } from '@/services/academicYear
 import { classesService, type SchoolClass } from '@/services/classes'
 import { lookupsService } from '@/services/lookups'
 import { studentsService, type Student, type StudentDetailKind, type StudentStatus } from '@/services/students'
+import StudentCards from '@/pages/admin/StudentCards.vue'
 import { useAdminUiStore } from '@/stores/adminUi'
 import { formatDate } from '@/utils/date'
 import { genderLabel as builtInGenderLabel } from '@/utils/gender'
@@ -31,14 +32,19 @@ const route = useRoute()
 const router = useRouter()
 
 // Tabs: the student list, then guardians and education history of the students
-// studying now. The open one is kept in the address (?tab=) so a refresh stays on it.
-type Tab = 'students' | StudentDetailKind
+// studying now, then the student card designs. Only the tabs the user may see. The open one is kept in the address (?tab=) so a refresh stays on it.
+type Tab = 'students' | StudentDetailKind | 'cards'
 const tabs = computed<{ key: Tab; label: string }[]>(() => [
-  { key: 'students', label: t('adminNav.items.studentsList') },
-  { key: 'guardians', label: t('admin.students.guardiansSection') },
-  { key: 'educations', label: t('admin.students.educationSection') },
+  ...(auth.can('students.view')
+    ? ([
+        { key: 'students', label: t('adminNav.items.studentsList') },
+        { key: 'guardians', label: t('admin.students.guardiansSection') },
+        { key: 'educations', label: t('admin.students.educationSection') },
+      ] as const)
+    : []),
+  ...(auth.can('student-cards.view') ? [{ key: 'cards' as const, label: t('adminNav.items.studentCards') }] : []),
 ])
-const activeTab = computed<Tab>(() => (route.query.tab === 'guardians' || route.query.tab === 'educations' ? route.query.tab : 'students'))
+const activeTab = computed<Tab>(() => (tabs.value.find((tab) => tab.key === route.query.tab) ?? tabs.value[0])?.key ?? 'students')
 function openTab(tab: Tab) {
   router.replace({ query: { ...route.query, tab: tab === 'students' ? undefined : tab } })
 }
@@ -155,7 +161,8 @@ onMounted(() => {
       </nav>
     </div>
 
-    <StudentDetailsTab v-if="activeTab !== 'students'" :key="activeTab" :kind="activeTab" />
+    <StudentCards v-if="activeTab === 'cards'" />
+    <StudentDetailsTab v-else-if="activeTab !== 'students'" :key="activeTab" :kind="activeTab" />
 
     <!-- v-show, not v-if: the search and filters stay as they were when coming back. -->
     <div v-show="activeTab === 'students'">
@@ -175,7 +182,10 @@ onMounted(() => {
         <BaseButton v-if="auth.can('students.view')" class="ml-auto" variant="outline" @click="exportOpen = true">
           {{ t('admin.students.studyingExport.button') }}
         </BaseButton>
-        <BaseButton v-if="auth.can('students.create')" :class="auth.can('students.view') ? '' : 'ml-auto'" to="/admin/students/new">{{ t('admin.students.registerTitle') }}</BaseButton>
+        <BaseButton v-if="auth.can('students.create')" :class="auth.can('students.view') ? '' : 'ml-auto'" variant="outline" to="/admin/student-imports">
+          {{ t('admin.studentImports.title') }}
+        </BaseButton>
+        <BaseButton v-if="auth.can('students.create')" to="/admin/students/new">{{ t('admin.students.registerTitle') }}</BaseButton>
       </div>
 
       <BaseAlert v-if="error" variant="danger" class="mb-4">{{ error }}</BaseAlert>

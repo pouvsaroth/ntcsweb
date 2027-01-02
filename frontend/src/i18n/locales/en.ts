@@ -3356,6 +3356,7 @@ const en = {
       statusInactive: 'Inactive',
     },
     studentImports: {
+      backToStudents: 'Back to Students',
       title: 'Import Students',
       pageSubtitle: 'Upload a CSV export from your old system to bulk-create student records.',
       uploadCard: 'Upload a CSV file',

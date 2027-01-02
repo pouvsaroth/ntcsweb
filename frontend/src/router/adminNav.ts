@@ -209,11 +209,9 @@ export const adminNav: AdminNavGroup[] = [
     labelKey: 'adminNav.groups.students',
     icon: 'userGroup',
     items: [
-      { labelKey: 'adminNav.items.studentsList', icon: 'users', to: '/admin/students', permission: 'students.view' },
-      { labelKey: 'adminNav.items.studentImports', icon: 'upload', to: '/admin/student-imports', permission: 'students.create' },
+      // Student cards (card designs) is a tab on this page, so its permission opens it too.
+      { labelKey: 'adminNav.items.studentsList', icon: 'users', to: '/admin/students', permission: ['students.view', 'student-cards.view'] },
       { labelKey: 'adminNav.items.enrollments', icon: 'clipboardList', to: '/admin/enrollments', permission: 'enrollments.view' },
-      // Card designs for students: size, front/back photo and fields dragged onto the card.
-      { labelKey: 'adminNav.items.studentCards', icon: 'identification', to: '/admin/student-cards', permission: 'student-cards.view' },
     ],
   },
   {

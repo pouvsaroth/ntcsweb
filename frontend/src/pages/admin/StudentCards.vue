@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import StaffCards from '@/pages/admin/StaffCards.vue'
 
-/** Students > Student cards: the same page as HRM > Staff cards; the route's meta.cardFor = 'student' switches it (see useCardKind). */
+/** Students > Student cards tab: the same list as HRM > Staff cards, for students (see useCardKind). */
 </script>
 
 <template>
-  <StaffCards />
+  <StaffCards kind="student" />
 </template>

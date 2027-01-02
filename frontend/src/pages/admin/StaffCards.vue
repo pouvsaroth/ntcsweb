@@ -14,11 +14,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfirmDialogStore } from '@/stores/confirmDialog'
 import { ApiRequestError } from '@/types/api'
 import { formatDate } from '@/utils/date'
-import type { CardField, CardValues } from '@/utils/staffCard'
+import type { CardField, CardFor, CardValues } from '@/utils/staffCard'
 
 /** HRM > Staff cards / Students > Student cards / Examination > Certificate designs: the school's designs, each shown with its sides. */
+const props = defineProps<{ kind?: CardFor }>()
 const { t } = useI18n()
-const { cardFor, isStudent, isCertificate, base, permission, fieldLabel, sample, textKey } = useCardKind()
+const { cardFor, isStudent, isCertificate, base, permission, fieldLabel, sample, textKey } = useCardKind(props.kind)
 const auth = useAuthStore()
 const confirmDialog = useConfirmDialogStore()
 

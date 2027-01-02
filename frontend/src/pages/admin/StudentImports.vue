@@ -91,6 +91,9 @@ onUnmounted(() => clearInterval(pollHandle))
 
 <template>
   <div>
+    <div class="mb-2">
+      <BaseButton variant="outline" size="sm" to="/admin/students">{{ t('admin.studentImports.backToStudents') }}</BaseButton>
+    </div>
     <div class="mb-6">
       <h1 class="text-xl font-semibold text-neutral-900">{{ t('admin.studentImports.title') }}</h1>
     </div>

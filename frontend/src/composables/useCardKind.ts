@@ -18,14 +18,15 @@ export const cardBase = (cardFor: CardFor): string => KINDS[cardFor].base
 /**
  * HRM > Staff cards, Students > Student cards and Examination > Certificate
  * designs share one list, designer and print page; the route's
- * `meta.cardFor` says which kind it is — its own URLs, permissions
+ * `meta.cardFor` says which kind it is (or `kind`, when the list is a tab
+ * on another page, like Students > Student cards) — its own URLs, permissions
  * (staff-cards.* / student-cards.* / certificate-designs.*) and field names.
  */
-export function useCardKind() {
+export function useCardKind(kind?: CardFor) {
   const route = useRoute()
   const { t, te } = useI18n()
 
-  const cardFor = computed<CardFor>(() => (route.meta.cardFor === 'student' || route.meta.cardFor === 'certificate' ? route.meta.cardFor : 'staff'))
+  const cardFor = computed<CardFor>(() => kind ?? (route.meta.cardFor === 'student' || route.meta.cardFor === 'certificate' ? route.meta.cardFor : 'staff'))
   const isStudent = computed(() => cardFor.value === 'student')
   const isCertificate = computed(() => cardFor.value === 'certificate')
   const base = computed(() => KINDS[cardFor.value].base)

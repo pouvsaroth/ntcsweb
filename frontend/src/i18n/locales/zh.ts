@@ -3351,6 +3351,7 @@ const zh: MessageSchema = {
       statusInactive: '停用',
     },
     studentImports: {
+      backToStudents: '返回学生列表',
       title: '导入学生',
       pageSubtitle: '上传旧系统导出的 CSV 文件，批量创建学生记录。',
       uploadCard: '上传 CSV 文件',

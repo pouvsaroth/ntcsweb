@@ -3352,6 +3352,7 @@ const ko: MessageSchema = {
       statusInactive: '비활성',
     },
     studentImports: {
+      backToStudents: '학생 목록으로 돌아가기',
       title: '학생 가져오기',
       pageSubtitle: '이전 시스템에서 내보낸 CSV 파일을 업로드하여 학생 레코드를 일괄 생성합니다.',
       uploadCard: 'CSV 파일 업로드',

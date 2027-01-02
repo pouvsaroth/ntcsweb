@@ -3352,6 +3352,7 @@ const km: MessageSchema = {
       statusInactive: 'អសកម្ម',
     },
     studentImports: {
+      backToStudents: 'ត្រឡប់ទៅបញ្ជីសិស្ស',
       title: 'នាំចូលទិន្នន័យសិស្ស',
       pageSubtitle: 'ផ្ទុកឡើងឯកសារ CSV ពីប្រព័ន្ធចាស់របស់អ្នក ដើម្បីបង្កើតកំណត់ត្រាសិស្សជាច្រើនក្នុងពេលតែមួយ។',
       uploadCard: 'ផ្ទុកឡើងឯកសារ CSV',

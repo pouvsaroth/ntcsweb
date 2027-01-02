@@ -528,11 +528,11 @@ const adminRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'adminNav.items.staffCardDesign', permission: 'staff-cards.view', cardFor: 'staff' },
   },
   // Students > Student cards: the same pages, for students (meta.cardFor).
+  // The list itself is a tab on Students; old links and the designer's Back land there.
   {
     path: 'student-cards',
     name: 'admin.studentCards',
-    component: () => import('@/pages/admin/StudentCards.vue'),
-    meta: { titleKey: 'adminNav.items.studentCards', permission: 'student-cards.view', cardFor: 'student' },
+    redirect: { path: '/admin/students', query: { tab: 'cards' } },
   },
   {
     path: 'student-cards/new',
