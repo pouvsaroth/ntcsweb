@@ -295,6 +295,12 @@ class Enrollment extends Model
         return $this->hasOne(EnrollmentStatusHistory::class)->latestOfMany();
     }
 
+    /** The newest exam application (Send to Exam or applied) — null = not in the exam list. */
+    public function latestExamApplication(): HasOne
+    {
+        return $this->hasOne(ExamApplication::class)->latestOfMany();
+    }
+
     public function responsibleStaffs(): HasMany
     {
         return $this->hasMany(EnrollmentResponsibleStaff::class);

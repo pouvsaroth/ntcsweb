@@ -2,6 +2,7 @@ import { apiDelete, apiDownload, apiGet, apiGetWithMeta, apiPatch, apiPost, apiP
 import type { AcademicProgram } from '@/services/academicPrograms'
 import type { SchoolClass } from '@/services/classes'
 import type { CoursePackage } from '@/services/coursePackages'
+import type { ExamApplicationStatus } from '@/services/examApplications'
 import type { CloseInvoice } from '@/services/leavingDebts'
 import type { PaginatedQuery } from '@/composables/usePaginatedResource'
 import type { LengthAwarePaginationMeta, PaginatedResult } from '@/types/api'
@@ -85,6 +86,8 @@ export interface Enrollment {
   note?: string | null
   /** Class > Students > Responsible Staff: who looks after this student today. List only. */
   responsible_staff?: { id: number; staff_id: number; name: string; from_date: string; to_date: string | null } | null
+  /** The newest exam application; null = not in the exam list. List only. */
+  exam?: { id: number; status: ExamApplicationStatus; exam_date: string | null } | null
   /** The day the current status started (completed on, abandoned on, ...); null when it never changed. List only. */
   status_date?: string | null
   /** Whether any money has been received against this enrollment — gates changing the course (not the class) via transfer(). */

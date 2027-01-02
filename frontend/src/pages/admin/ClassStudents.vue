@@ -14,12 +14,14 @@ import ResponsibleStaffModal from '@/components/admin/ResponsibleStaffModal.vue'
 import SendToExamModal from '@/components/admin/SendToExamModal.vue'
 import ActionIconButton from '@/components/ui/ActionIconButton.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
+import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import { classesService, type SchoolClass } from '@/services/classes'
 import { enrollmentsService, type BulkStatusResult, type Enrollment, type EnrollmentStatus } from '@/services/enrollments'
+import type { ExamApplicationStatus } from '@/services/examApplications'
 import { type LookupOption, lookupsService } from '@/services/lookups'
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError } from '@/types/api'
@@ -101,6 +103,7 @@ const columns = computed(() => [
   { key: 'gender', label: t('admin.classStudents.columnGender') },
   ...(isSingleClass.value ? [] : [{ key: 'class', label: t('admin.classStudents.columnClass') }]),
   { key: 'book', label: t('admin.classStudents.columnBook'), sortable: true },
+  { key: 'exam', label: t('admin.exams.examStatus'), sortable: true },
   { key: 'responsible_staff', label: t('admin.classStudents.columnResponsibleStaff') },
   { key: 'note', label: t('admin.classStudents.columnNote') },
   ...(hasRowActions.value
@@ -121,6 +124,21 @@ const sortValueGetters: Record<string, (enrollment: Enrollment) => string> = {
   student: (enrollment) => enrollment.student.full_name,
   book: (enrollment) => enrollment.course_package?.name ?? '',
   payment_type: (enrollment) => paymentTypeLabel(enrollment.payment_type),
+  exam: (enrollment) => (enrollment.exam ? examStatusLabel(enrollment.exam.status) : ''),
+}
+
+// Same words and colors as the Exams page; no exam record = not in the exam list.
+const examStatusVariant: Record<ExamApplicationStatus, 'success' | 'danger' | 'warning' | 'neutral' | 'primary'> = {
+  draft: 'neutral',
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  not_exam: 'neutral',
+  make_up: 'primary',
+}
+function examStatusLabel(status: ExamApplicationStatus): string {
+  const key = status.replace(/(^|_)([a-z])/g, (_match, _sep, letter: string) => letter.toUpperCase())
+  return t(`admin.exams.status${key}`)
 }
 
 /** Monthly / Term / ... from the student's invoice, or a dash when not invoiced. */
@@ -271,9 +289,14 @@ function openSendToExam() {
   sendToExamModalOpen.value = true
 }
 
-function onSentToExam(count: number) {
+async function onSentToExam(count: number) {
   sendToExamMessage.value = t('admin.classStudents.sendToExamSuccess', { count })
   selectedIds.value = []
+  try {
+    await loadRoster()
+  } catch (error) {
+    loadError.value = error instanceof ApiRequestError ? error.message : t('admin.classStudents.loadFailed')
+  }
 }
 
 // --- Note ----------------------------------------------------------------
@@ -581,6 +604,11 @@ onMounted(() => {
               <template v-if="row.course_package"> · {{ row.course_package.name }}</template>
               <template v-if="!isSingleClass"> · {{ row.class?.name ?? '—' }}</template>
             </p>
+            <p v-if="row.exam" class="mt-1 flex items-center gap-1.5 pl-6 text-xs text-neutral-500">
+              {{ t('admin.exams.examStatus') }}:
+              <BaseBadge :variant="examStatusVariant[row.exam.status]">{{ examStatusLabel(row.exam.status) }}</BaseBadge>
+              <span v-if="row.exam.exam_date">{{ formatDate(row.exam.exam_date) }}</span>
+            </p>
             <p v-if="row.responsible_staff" class="mt-1 flex items-center gap-1 pl-6 text-xs text-neutral-700" :title="t('admin.classStudents.columnResponsibleStaff')">
               <svg class="h-3.5 w-3.5 shrink-0 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.1a7.5 7.5 0 0115 0A17.9 17.9 0 0112 21.75c-2.68 0-5.22-.59-7.5-1.65z" />
@@ -618,6 +646,13 @@ onMounted(() => {
         <template #cell-gender="{ row }">{{ genderLabel(row.student.gender) }}</template>
         <template #cell-class="{ row }">{{ row.class?.name ?? '—' }}</template>
         <template #cell-book="{ row }">{{ row.course_package?.name ?? '—' }}</template>
+        <template #cell-exam="{ row }">
+          <template v-if="row.exam">
+            <BaseBadge :variant="examStatusVariant[row.exam.status]">{{ examStatusLabel(row.exam.status) }}</BaseBadge>
+            <span v-if="row.exam.exam_date" class="mt-0.5 block text-xs text-neutral-500">{{ formatDate(row.exam.exam_date) }}</span>
+          </template>
+          <span v-else class="text-neutral-400">—</span>
+        </template>
         <template #cell-responsible_staff="{ row }">
           <span
             v-if="row.responsible_staff"

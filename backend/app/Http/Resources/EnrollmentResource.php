@@ -30,6 +30,12 @@ class EnrollmentResource extends JsonResource
                 'from_date' => $this->currentResponsibleStaff->from_date?->toDateString(),
                 'to_date' => $this->currentResponsibleStaff->to_date?->toDateString(),
             ]),
+            // Class > Students > Exam status: the newest exam application (null = not in the exam list).
+            'exam' => $this->whenLoaded('latestExamApplication', fn () => $this->latestExamApplication === null ? null : [
+                'id' => $this->latestExamApplication->id,
+                'status' => $this->latestExamApplication->status,
+                'exam_date' => $this->latestExamApplication->exam_date?->toDateString(),
+            ]),
             // When the current status started: its effective date, else the
             // day it was changed. Null when it never changed (still the
             // status it was enrolled with) — the enroll date covers that.
